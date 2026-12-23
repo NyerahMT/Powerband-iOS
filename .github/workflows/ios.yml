@@ -19,10 +19,10 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
           xcodebuild -version
           dotnet --info
-      - name: Core simulation regression
-        run: dotnet run --project Powerband.Tests -c Release
       - name: Install iOS workload
         run: dotnet workload install ios --version 10.0.300
+      - name: Core simulation regression
+        run: dotnet run --project Powerband.Tests -c Release
       - name: Build device app
         run: dotnet build Powerband.iOS/Powerband.iOS.csproj -c Release -r ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false
       - name: Package and validate unsigned IPA
