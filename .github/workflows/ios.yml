@@ -36,9 +36,22 @@ jobs:
           EXE=dist/Payload/Powerband.app/Powerband
           test -f "$EXE"
           file "$EXE"
-          lipo -verify_arch arm64 "$EXE"
+          test "$(lipo -archs "$EXE")" = arm64
           xcrun vtool -show-build "$EXE" | tee dist/platform.txt
-          grep -Eq 'platform +IOS$' dist/platform.txt
+          grep -Eq 'platform[[:space:]]+IOS[[:space:]]*
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' dist/Payload/Powerband.app/Info.plist
+          test ! -e dist/Payload/Powerband.app/embedded.mobileprovision
+          rm -rf dist/Payload/Powerband.app/_CodeSignature
+          codesign --remove-signature "$EXE" 2>/dev/null || true
+          (cd dist && zip -qry Powerband-unsigned.ipa Payload)
+          unzip -t dist/Powerband-unsigned.ipa
+          shasum -a 256 dist/Powerband-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Powerband-unsigned-ios-arm64
+          path: dist/Powerband-unsigned.ipa
+          if-no-files-found: error
+ dist/platform.txt
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' dist/Payload/Powerband.app/Info.plist
           test ! -e dist/Payload/Powerband.app/embedded.mobileprovision
           rm -rf dist/Payload/Powerband.app/_CodeSignature
