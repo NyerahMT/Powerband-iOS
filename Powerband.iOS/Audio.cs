@@ -15,6 +15,8 @@ public sealed class Audio : IDisposable {
     private IntPtr queue;
     private GCHandle self;
     private volatile bool active;
+    private long blocks;
+    public long Blocks => System.Threading.Interlocked.Read(ref blocks);
     public bool Online => active;
     public string Error { get; private set; } = "";
     const string Lib = "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox";
@@ -33,8 +35,9 @@ public sealed class Audio : IDisposable {
     [DllImport(Lib)] static extern int AudioQueueDispose(IntPtr aq, byte immediate);
     [MonoPInvokeCallback(typeof(Callback))]
     static void OnBuffer(IntPtr user, IntPtr aq, IntPtr buffer) {
-        try { var instance = (Audio)GCHandle.FromIntPtr(user).Target; if (instance.active) instance.Fill(aq,buffer); }
-        catch { /* never throw across a native audio callback */ }
+        Audio instance=null;
+        try { instance = (Audio)GCHandle.FromIntPtr(user).Target; if (instance.active) instance.Fill(aq,buffer); }
+        catch(Exception e) { if(instance!=null){instance.Error=e.Message;instance.active=false;} /* never throw across a native audio callback */ }
     }
     void Fill(IntPtr aq, IntPtr buffer) {
         lock(Gate) {
@@ -47,10 +50,12 @@ public sealed class Audio : IDisposable {
         Marshal.Copy(output,0,b.Data,output.Length);
         Marshal.WriteInt32(buffer, (int)Marshal.OffsetOf<Buffer>(nameof(Buffer.Size)), output.Length*2);
         Check(AudioQueueEnqueueBuffer(aq,buffer,0,IntPtr.Zero));
+        System.Threading.Interlocked.Increment(ref blocks);
     }
     static void Check(int result) { if(result!=0) throw new InvalidOperationException("AudioQueue OSStatus "+result); }
     public void Start() {
         if(active) return;
+        if(queue!=IntPtr.Zero)Stop();
         try {
             var session=AVAudioSession.SharedInstance();
             var categoryError=session.SetCategory(AVAudioSessionCategory.Playback);
@@ -66,7 +71,9 @@ public sealed class Audio : IDisposable {
             Error="";
         } catch(Exception e) { Error=e.Message; Stop(); }
     }
-    public void Replace(Tune tune) { lock(Gate) { Engine=new Engine(tune); motor=new Motor(); } }
+    public void Configure(Action<Motor> change){lock(Gate)change(motor);}
+    public void Replace(Tune tune) { lock(Gate) { Engine=new Engine(tune); var old=motor;motor=new Motor {Room=old.Room,TurboLevel=old.TurboLevel,DecelLevel=old.DecelLevel,PopLevel=old.PopLevel,Distance=old.Distance,Decay=old.Decay,Body=old.Body,Mic=old.Mic,Valve=old.Valve}; } }
+    public void Fault(string reason){Error=reason;Stop();}
     public void Stop() {
         active=false;
         if(queue!=IntPtr.Zero) { AudioQueueStop(queue,1); AudioQueueDispose(queue,1); queue=IntPtr.Zero; }
