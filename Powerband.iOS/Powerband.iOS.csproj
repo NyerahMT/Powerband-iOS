@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <ApplicationId>com.nyerahworks.powerband</ApplicationId>
+    <ApplicationTitle>Powerband</ApplicationTitle>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <EnableCodeSigning>false</EnableCodeSigning>
+    <CodesignRequireProvisioningProfile>false</CodesignRequireProvisioningProfile>
+    <AssemblyName>Powerband</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Powerband.Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Powerband.Core/assets/motor.pcm" LogicalName="motor.pcm" />
+    <BundleResource Include="../Powerband.Core/assets/LICENSE-exhaust.txt" Link="LICENSE-exhaust.txt" />
+    <BundleResource Include="../Powerband.Core/assets/NOTICE.md" Link="Audio-NOTICE.md" />
+  </ItemGroup>
+</Project>

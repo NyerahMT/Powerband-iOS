@@ -1,28 +1,19 @@
-# Powerband for iOS
+# Powerband iOS
 
-A native iPhone engine tuning and dyno simulator, based on the original Powerband C# simulation. The goal is to retain the desktop game's engine behavior and sound while building an interface designed specifically for iOS.
+Native offline iPhone engine calibration and dyno simulator. This is the mobile edition of NyerahWorks' Powerband, using the original C# engine simulation, ECU maps, turbo and hardware models, and synthesized 48 kHz stereo audio. The interface uses UIKit; AudioQueue replaces Windows waveOut.
 
-## Development status
+## Build & install
 
-Early port — not yet playable or buildable. Seven original simulation and acoustic source files have been imported unchanged. Compilation and dependency resolution are pending.
+The public macOS Actions workflow builds a physical-device ARM64 app and packages **Powerband-unsigned.ipa**. Download the artifact from a successful [Actions run](https://github.com/NyerahMT/Powerband-iOS/actions), extract its ZIP, and sign the IPA with your own signing method. No signing secrets or provisioning profiles are stored in the repository.
 
-## Repository layout
+Local build: install .NET 10, a compatible Xcode and the iOS workload (`dotnet workload install ios`), then run `dotnet build Powerband.iOS -c Release -r ios-arm64 -p:EnableCodeSigning=false`.
 
-- `Powerband.Core/` — original engine, hardware, blueprint, powertrain, driving strategies, acoustics and effects source files.
-- Native iOS application, audio output, tests and CI packaging will be added as the port progresses.
+## Controls
 
-## Planned implementation
+Select an engine and turbo, start it, and move the throttle slider. Enable cell hold to request RPM/load on the absorber. Start a dyno pull at idle for an automatic full-load sweep. Choose an ECU map and tap a cell to increment, decrement, enter an exact value, undo, or reset the map. Scroll the map horizontally and vertically. The live operating cell is highlighted amber; your selected cell is teal. The dyno graph displays horsepower (teal) and torque (orange). DFCO, knock guard, ALS and exhaust audio are adjustable.
 
-- Preserve engine physics, ECU maps, hardware customization, forced induction, DFCO and rolling anti-lag.
-- Port the original audio synthesis and its required PCM resource; replace Windows audio output with native iOS audio.
-- Implement landscape touch controls, calibration tables, live telemetry and dyno runs.
-- Compile for ARM64 using .NET for iOS on GitHub-hosted macOS runners.
-- Package an unsigned IPA for manual signing and installation.
+This initial native edition is a tuning bench, not the desktop 3D workshop. Engine simulation and acoustics are retained; the interface and device runtime require physical phone testing. Simulated calibrations are not intended for real engines.
 
-## Building
+## Source and sound attribution
 
-No supported build command or IPA is available yet. The imported core is not a complete project and has not been compiled on iOS. Build instructions will be added once the project and workflow are verified.
-
-## Project history
-
-This repository previously hosted ReflexRecomp. Its legacy files were removed from the active tree, but previous commits remain available in Git history. The original Windows Powerband project is maintained separately and is not modified by this port.
+Original Powerband simulation and synthesis by NyerahWorks. Windows-specific UI and output have not been copied. The processed audio resource retains MIT and CC0 attribution in [assets/NOTICE.md](Powerband.Core/assets/NOTICE.md) and [MIT license](Powerband.Core/assets/LICENSE-exhaust.txt). See `Powerband.Tests` for the core regression harness.

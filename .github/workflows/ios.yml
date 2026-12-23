@@ -1,0 +1,56 @@
+name: Build unsigned iOS IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          ls /Applications | grep Xcode
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
+          xcodebuild -version
+          dotnet --info
+      - name: Core simulation regression
+        run: dotnet run --project Powerband.Tests -c Release
+      - name: Install iOS workload
+        run: dotnet workload install ios
+      - name: Build device app
+        run: dotnet build Powerband.iOS/Powerband.iOS.csproj -c Release -r ios-arm64 -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false -p:ValidateXcodeVersion=false
+      - name: Package and validate unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP=$(find Powerband.iOS/bin/Release -type d -name Powerband.app -print -quit)
+          test -n "$APP"
+          mkdir -p dist/Payload
+          ditto "$APP" dist/Payload/Powerband.app
+          EXE=dist/Payload/Powerband.app/Powerband
+          test -f "$EXE"
+          file "$EXE"
+          lipo -verify_arch arm64 "$EXE"
+          xcrun vtool -show-build "$EXE" | tee dist/platform.txt
+          grep -Eq 'platform +IOS$' dist/platform.txt
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' dist/Payload/Powerband.app/Info.plist
+          test ! -e dist/Payload/Powerband.app/embedded.mobileprovision
+          rm -rf dist/Payload/Powerband.app/_CodeSignature
+          codesign --remove-signature "$EXE" 2>/dev/null || true
+          (cd dist && zip -qry Powerband-unsigned.ipa Payload)
+          unzip -t dist/Powerband-unsigned.ipa
+          shasum -a 256 dist/Powerband-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Powerband-unsigned-ios-arm64
+          path: dist/Powerband-unsigned.ipa
+          if-no-files-found: error
