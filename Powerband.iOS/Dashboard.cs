@@ -39,7 +39,8 @@ public sealed class Dashboard : UIViewController {
             root.BottomAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.BottomAnchor,-20),
             root.LeadingAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.LeadingAnchor,14),
             root.TrailingAnchor.ConstraintEqualTo(scroll.ContentLayoutGuide.TrailingAnchor,-14),
-            root.WidthAnchor.ConstraintEqualTo(scroll.FrameLayoutGuide.WidthAnchor,-28)
+            // NSLayoutDimension's two-argument overload interprets the value as a multiplier.
+            root.WidthAnchor.ConstraintEqualTo(scroll.FrameLayoutGuide.WidthAnchor,1,-28)
         });
         title=Label("POWERBAND",28,true); root.AddArrangedSubview(title);
         var config=Row(); engineButton=Button("Engine",()=>SelectEngine());kitButton=Button("Turbo",()=>SelectKit());config.AddArrangedSubview(engineButton);config.AddArrangedSubview(kitButton);root.AddArrangedSubview(config);
@@ -51,7 +52,7 @@ public sealed class Dashboard : UIViewController {
         pedal=Slider(0,100,0,v=>Change(e=>{if(e.Run==null)e.Pedal=v/100;})); root.AddArrangedSubview(pedal);
         holdButton=Button("Cell hold: OFF",()=>Change(e=>{if(e.Run==null)e.Holding=!e.Holding;}));root.AddArrangedSubview(holdButton);
         holdLabel=Label("Hold RPM",14);root.AddArrangedSubview(holdLabel);holdRpm=Slider(800,8000,3000,v=>Change(e=>e.Hold=Math.Min(v,e.T.Limit-100)));root.AddArrangedSubview(holdRpm);
-        loadLabel=Label("Hold load",14);root.AddArrangedSubview(loadLabel);holdLoad=Slider(15,220,65,v=>Change(e=>e.Pressure=Math.Min(v,e.T.Turbo==0?100:220)));root.AddArrangedSubview(holdLoad);
+        loadLabel=Label("Hold load",14);root.AddArrangedSubview(loadLabel);holdLoad=Slider(15,100,65,v=>Change(e=>e.Pressure=Math.Min(v,e.T.Turbo==0?100:220)));root.AddArrangedSubview(holdLoad);
         result=Label("No completed pull",17,true);result.Lines=0;root.AddArrangedSubview(result);
         plot=new DynoPlot {BackgroundColor=surface};plot.HeightAnchor.ConstraintEqualTo(185).Active=true;root.AddArrangedSubview(plot);
         root.AddArrangedSubview(Label("ECU calibration",21,true));
