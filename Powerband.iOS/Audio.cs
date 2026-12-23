@@ -53,8 +53,10 @@ public sealed class Audio : IDisposable {
         if(active) return;
         try {
             var session=AVAudioSession.SharedInstance();
-            session.SetCategory(AVAudioSessionCategory.Playback);
-            session.SetActive(true);
+            var categoryError=session.SetCategory(AVAudioSessionCategory.Playback);
+            if(categoryError!=null)throw new InvalidOperationException(categoryError.LocalizedDescription);
+            var activationError=session.SetActive(true);
+            if(activationError!=null)throw new InvalidOperationException(activationError.LocalizedDescription);
             var format = new Format {Rate=48000,Id=0x6c70636d,Flags=12,BytesPacket=4,FramesPacket=1,BytesFrame=4,Channels=2,Bits=16};
             self=GCHandle.Alloc(this);
             Check(AudioQueueNewOutput(ref format,Handler,GCHandle.ToIntPtr(self),IntPtr.Zero,IntPtr.Zero,0,out queue));
