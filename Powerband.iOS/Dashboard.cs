@@ -1,4 +1,3 @@
-using nfloat = System.Runtime.InteropServices.NFloat;
 using UIKit;
 using Foundation;
 using CoreGraphics;
