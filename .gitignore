@@ -1,23 +1,22 @@
-# User-owned game input and generated work
-original/
-analysis/
-build/
-_input/
-.venv/
-.pytest_cache/
-__pycache__/
-*.pyc
-
-# Retail game / middleware
-MXReflex.exe
-*.dll
-*.bik
-*.pak
-*.package
-*.database
-*.fpack
-
-# IDE / OS
-.DS_Store
+# .NET build output
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+# Apple build output
 DerivedData/
 *.xcuserstate
+xcuserdata/
+*.ipa
+*.app/
+*.dSYM/
+# Local signing and credentials
+*.p12
+*.mobileprovision
+*.p8
+.env
+.env.*
+# OS metadata
+.DS_Store
+Thumbs.db
