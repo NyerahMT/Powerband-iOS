@@ -14,6 +14,17 @@ Use the fixed station bar to switch between Dyno, ECU calibration, Engine (hardw
 
 This initial native edition is a tuning bench, not the desktop 3D workshop. Engine simulation and acoustics are retained; the interface and device runtime require physical phone testing. Simulated calibrations are not intended for real engines.
 
+## Xbox controller
+
+Pair the controller in iOS and release the buttons and triggers when connecting or returning to the app. RT controls throttle. Hold LT for enabled rolling anti-lag. X starts a pull and B aborts and lifts. LB and RB cycle stations. Y switches between Dyno and ECU.
+
+- Dyno — A starts or stops the engine. D-pad up toggles cell hold.
+- ECU — A switches tune banks. D-pad selects a cell. Move the left stick horizontally to change maps and the right stick vertically to edit. Fine mode steps by 0.001 lambda or 0.1 on other maps. Each bank has its own 64-edit undo history. More includes smooth, copy to the other bank and reset.
+- Engine, Setup and Audio — D-pad up/down selects a control. Left/right adjusts it. Stop the engine to cycle engine or induction packages. A controls ignition outside ECU.
+- Logs — D-pad left/right changes the channel group.
+
+Banks live in memory and reset when changing to incompatible hardware or closing the app. Touch remains available for numeric entry, dialogs and all other controls.
+
 ## Source and sound attribution
 
 Original Powerband simulation and synthesis by NyerahWorks. Windows-specific UI and output have not been copied. The processed audio resource retains MIT and CC0 attribution in [assets/NOTICE.md](Powerband.Core/assets/NOTICE.md) and [MIT license](Powerband.Core/assets/LICENSE-exhaust.txt). See `Powerband.Tests` for the core regression harness.

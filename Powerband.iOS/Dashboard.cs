@@ -16,7 +16,43 @@ public sealed partial class Dashboard : UIViewController {
     UIView tableHost;
     readonly UIButton[,] cells=new UIButton[17,10];
     int map,col=4,row=5,activeCol=-1,activeRow=-1;
-    double[] before;
+    readonly Stack<double[]>[] undoMaps={new(),new()},redoMaps={new(),new()};
+    Tune alternate;
+    int bank;
+    bool fine;
+    UIButton bankButton,stepButton;
+    void SwitchBank(){
+        lock(audio.Gate){
+            var e=audio.Engine;if(e.Run!=null)return;
+            alternate??=e.T.Copy();
+            (e.T,alternate)=(alternate,e.T);bank=1-bank;
+            e.RollKey=false;e.ReleaseRoll();
+        }
+        SyncConfig();Paint();Refresh();
+    }
+    void EditMap(Action<Tune> edit){
+        Change(e=>{
+            if(e.Run!=null)return;
+            var prior=(double[])e.T.Table.Clone();edit(e.T);
+            if(prior.SequenceEqual(e.T.Table))return;
+            var stack=undoMaps[bank];
+            if(stack.Count>=64)undoMaps[bank]=stack=new Stack<double[]>(stack.Take(63).Reverse());
+            stack.Push(prior);redoMaps[bank].Clear();
+        });Paint();
+    }
+    void HistoryStep(bool redo){
+        Change(e=>{
+            var src=(redo?redoMaps:undoMaps)[bank];
+            if(e.Run!=null||src.Count==0)return;
+            (redo?undoMaps:redoMaps)[bank].Push(e.T.Table);e.T.Table=src.Pop();
+        });Paint();
+    }
+    void SmoothCell()=>EditMap(t=>{
+        double sum=0;int count=0;
+        for(int i=Math.Max(0,col-1);i<=Math.Min(16,col+1);i++)
+            for(int j=Math.Max(0,row-1);j<=Math.Min(9,row+1);j++){sum+=t.Get(map,i,j);count++;}
+        t.Set(map,col,row,sum/count);
+    });
     NSTimer timer;
     bool foreground;
     readonly Stopwatch clock=new();
@@ -84,6 +120,7 @@ public sealed partial class Dashboard : UIViewController {
         return v;
     }
     void Show(int index){
+        ClearFocus();
         if(station==3&&index!=3)Change(e=>e.ReleaseRoll());
         for(int i=0;i<pages.Length;i++)NSLayoutConstraint.DeactivateConstraints(pageConstraints[i]);
         station=index;
@@ -131,10 +168,12 @@ public sealed partial class Dashboard : UIViewController {
     void BuildEcu(){
         var page=FixedPage(1);
         ecuActions=Stack(UILayoutConstraintAxis.Horizontal,5);page.AddArrangedSubview(ecuActions);
-        mapButton=Button(maps[0],()=>Choose("ECU map",maps,i=>{map=i;BuildGrid();}));ecuActions.AddArrangedSubview(mapButton);
+        mapButton=Button(maps[0],()=>Choose("ECU map",maps,i=>{map=i;BuildGrid();}));var tools=Row();tools.AddArrangedSubview(mapButton);
+        bankButton=Button("Bank A",SwitchBank);tools.AddArrangedSubview(bankButton);
+        stepButton=Button("Normal",()=>{fine=!fine;Paint();});tools.AddArrangedSubview(stepButton);ecuActions.AddArrangedSubview(tools);
         var edits=Row();foreach(var delta in new[]{-5,-1,1,5}){int step=delta;edits.AddArrangedSubview(Button(delta>0?"+"+delta:delta.ToString(),()=>Adjust(step)));}
         edits.AddArrangedSubview(Button("Set",EditValue));ecuActions.AddArrangedSubview(edits);
-        var actions=Row();selected=Label("",13,true);actions.AddArrangedSubview(selected);actions.AddArrangedSubview(Button("Undo",Undo));actions.AddArrangedSubview(Button("Reset map",ResetMap));page.AddArrangedSubview(actions);
+        var actions=Row();selected=Label("",13,true);actions.AddArrangedSubview(selected);actions.AddArrangedSubview(Button("Undo",()=>HistoryStep(false)));actions.AddArrangedSubview(Button("Redo",()=>HistoryStep(true)));actions.AddArrangedSubview(Button("More",()=>Choose("Map tools",new[]{"Smooth cell","Copy tune to other bank","Reset map"},i=>{if(i==0)SmoothCell();else if(i==1)Change(e=>{if(e.Run==null){alternate=e.T.Copy();undoMaps[1-bank].Clear();redoMaps[1-bank].Clear();}});else ResetMap();})));page.AddArrangedSubview(actions);
         tableHost=new UIView();tableHost.ClipsToBounds=true;page.AddArrangedSubview(tableHost);
     }
     void BuildHardware(){
@@ -162,7 +201,7 @@ public sealed partial class Dashboard : UIViewController {
     }
     void BuildSetup(){
         var page=SettingsPage(3);
-        var help=Label("Xbox   A start/stop • X pull • B abort • RT throttle • LT anti-lag\nLB/RB stations • Y ECU/dyno • D-pad select • left stick map • right stick edit",13);help.Lines=0;page.AddArrangedSubview(help);
+        var help=Label("Xbox   A start/stop (ECU: bank) • X pull • B abort • RT throttle • LT anti-lag\nLB/RB stations • Y ECU/dyno • D-pad select • left stick map • right stick edit\nSettings: up/down focus • left/right adjust • stop engine to swap hardware",13);help.Lines=0;page.AddArrangedSubview(help);
         var mods=Row();dfco=Button("DFCO",()=>Change(e=>e.T.DFCO=!e.T.DFCO));als=Button("ALS",()=>Change(e=>e.T.Drive.Enabled=!e.T.Drive.Enabled));guard=Button("Knock guard",()=>Change(e=>e.T.Guard=!e.T.Guard));mods.AddArrangedSubview(dfco);mods.AddArrangedSubview(als);mods.AddArrangedSubview(guard);page.AddArrangedSubview(mods);
         page.AddArrangedSubview(Label("ECU setup",19,true));
         TuneSlider(page,"Idle speed",650,1600,t=>t.Idle,(t,v)=>t.Idle=v," rpm");
@@ -267,7 +306,8 @@ public sealed partial class Dashboard : UIViewController {
     UIButton Button(string text,Action action){var b=UIButton.FromType(UIButtonType.System); b.SetTitle(text,UIControlState.Normal);b.SetTitleColor(ink,UIControlState.Normal);b.BackgroundColor=surface;b.Layer.CornerRadius=8;b.TitleLabel.Font=UIFont.BoldSystemFontOfSize(13);b.TitleLabel.AdjustsFontSizeToFitWidth=true;b.HeightAnchor.ConstraintEqualTo(42).Active=true;b.TouchUpInside+=(_,_)=>action();return b;}
     UISlider Slider(float min,float max,float value,Action<double> change){var s=new UISlider{MinValue=min,MaxValue=max,Value=value,Continuous=true,MinimumTrackTintColor=accent};s.ValueChanged+=(_,_)=>change(s.Value);return s;}
     void Change(Action<Engine> action){lock(audio.Gate)action(audio.Engine);}
-    void Replace(Tune tune){audio.Replace(tune);pedal.Value=0;holdLoad.MaxValue=tune.Turbo==0?100:220;holdLoad.Value=65;holdRpm.Value=3000;before=null;previous=null;comparison=-1;compareLabel.Text="HP (teal)  •  lb-ft (amber)";history.Clear();frozen=false;frozenFrames=null;lastSample=-1;plot.SetPull(Array.Empty<double[]>(),null);BuildGrid();SyncConfig();Refresh();}
+    void Replace(Tune tune){audio.Replace(tune);pedal.Value=0;holdLoad.MaxValue=tune.Turbo==0?100:220;holdLoad.Value=65;holdRpm.Value=3000;if(alternate!=null&&!tune.Matches(alternate)){alternate=null;bank=0;}
+        foreach(var s in undoMaps.Concat(redoMaps))s.Clear();previous=null;comparison=-1;compareLabel.Text="HP (teal)  •  lb-ft (amber)";history.Clear();frozen=false;frozenFrames=null;lastSample=-1;plot.SetPull(Array.Empty<double[]>(),null);BuildGrid();SyncConfig();Refresh();}
     void SelectEngine()=>Choose("Engine",Hardware.All.Select(x=>x.Label).ToArray(),i=>{int turbo;lock(audio.Gate)turbo=audio.Engine.T.Turbo;Replace(new Tune(i,turbo));});
     void SelectKit()=>Choose("Induction",Hardware.Packages,i=>{int model;lock(audio.Gate)model=audio.Engine.T.Model;Replace(new Tune(model,i));});
     void Choose(string name,string[] choices,Action<int> select){var sheet=UIAlertController.Create(name,null,UIAlertControllerStyle.Alert);for(int i=0;i<choices.Length;i++){int index=i;sheet.AddAction(UIAlertAction.Create(choices[i],UIAlertActionStyle.Default,_=>select(index)));}sheet.AddAction(UIAlertAction.Create("Cancel",UIAlertActionStyle.Cancel,null));PresentViewController(sheet,true,null);}
@@ -287,14 +327,15 @@ public sealed partial class Dashboard : UIViewController {
         activeCol=activeRow=-1;Paint();
     }
     string Format(double d)=>d.ToString(map==1?"0.000":"0.0",CultureInfo.InvariantCulture);
-    void Paint(){if(grid==null)return;double[] values,rows;lock(audio.Gate){values=(double[])audio.Engine.T.Table.Clone();rows=audio.Engine.T.Rows(map);}mapButton.SetTitle(maps[map],UIControlState.Normal);
+    void Paint(){if(grid==null)return;
+        bankButton.SetTitle(bank==0?"Bank A":"Bank B",UIControlState.Normal);
+        stepButton.SetTitle(fine?"Fine":"Normal",UIControlState.Normal);double[] values,rows;lock(audio.Gate){values=(double[])audio.Engine.T.Table.Clone();rows=audio.Engine.T.Rows(map);}mapButton.SetTitle(maps[map],UIControlState.Normal);
         for(int i=0;i<17;i++)for(int j=0;j<10;j++){var b=cells[i,j];var v=values[map*170+j*17+i];b.SetTitle(Format(v),UIControlState.Normal);b.BackgroundColor=i==col&&j==row?UIColor.FromRGB(34,100,91):i==activeCol&&j==activeRow?UIColor.FromRGB(90,67,28):surface;}
         selected.Text=$"{Tune.R[col]:0} RPM  •  {rows[row]:0} {(map==5?"°C":map>=4?"%":"kPa")}  •  {Format(values[map*170+row*17+col])}";
     }
-    void Adjust(int steps){Change(e=>{if(e.Run!=null)return;before=(double[])e.T.Table.Clone();e.T.Set(map,col,row,e.T.Get(map,col,row)+steps*(map==1?.01:1));});Paint();}
-    void EditValue(){var dialog=UIAlertController.Create("Set "+maps[map],$"Range {Tune.Min[map]} – {Tune.Max[map]}",UIAlertControllerStyle.Alert);double old;lock(audio.Gate)old=audio.Engine.T.Get(map,col,row);dialog.AddTextField(t=>{t.Text=Format(old);t.KeyboardType=UIKeyboardType.NumbersAndPunctuation;});dialog.AddAction(UIAlertAction.Create("Cancel",UIAlertActionStyle.Cancel,null));dialog.AddAction(UIAlertAction.Create("Apply",UIAlertActionStyle.Default,_=>{if(double.TryParse(dialog.TextFields[0].Text,NumberStyles.Float,CultureInfo.InvariantCulture,out var v)&&double.IsFinite(v)){Change(e=>{if(e.Run!=null)return;before=(double[])e.T.Table.Clone();e.T.Set(map,col,row,v);});Paint();}}));PresentViewController(dialog,true,null);}
-    void Undo(){Change(e=>{if(e.Run==null&&before!=null){var current=e.T.Table;e.T.Table=before;before=current;}});Paint();}
-    void ResetMap(){Change(e=>{if(e.Run!=null)return;before=(double[])e.T.Table.Clone();Array.Copy(e.T.Baseline().Table,map*170,e.T.Table,map*170,170);});Paint();}
+    void Adjust(int steps)=>EditMap(t=>t.Set(map,col,row,t.Get(map,col,row)+steps*(map==1?(fine?.001:.01):(fine?.1:1))));
+    void EditValue(){var dialog=UIAlertController.Create("Set "+maps[map],$"Range {Tune.Min[map]} – {Tune.Max[map]}",UIAlertControllerStyle.Alert);double old;lock(audio.Gate)old=audio.Engine.T.Get(map,col,row);dialog.AddTextField(t=>{t.Text=Format(old);t.KeyboardType=UIKeyboardType.NumbersAndPunctuation;});dialog.AddAction(UIAlertAction.Create("Cancel",UIAlertActionStyle.Cancel,null));dialog.AddAction(UIAlertAction.Create("Apply",UIAlertActionStyle.Default,_=>{if(double.TryParse(dialog.TextFields[0].Text,NumberStyles.Float,CultureInfo.InvariantCulture,out var v)&&double.IsFinite(v)){EditMap(t=>t.Set(map,col,row,v));}}));PresentViewController(dialog,true,null);}
+    void ResetMap()=>EditMap(t=>Array.Copy(t.Baseline().Table,map*170,t.Table,map*170,170));
     void Refresh(){
         if(live==null)return;
         if(foreground&&audio.Online){
@@ -308,8 +349,8 @@ public sealed partial class Dashboard : UIViewController {
             last=clock.Elapsed.TotalSeconds;
             e=audio.Engine.Snapshot();completed=e.Result;x=Math.Clamp((int)Math.Round(e.X),0,16);y=Math.Clamp((int)Math.Round(e.MapY(map)),0,9);
         }
-        live.Text=$"{e.T.Spec.Name}  •  {e.Rpm:0} RPM   {e.Power:0} hp   {(e.State==0?"OFF":e.State==1?"CRANK":e.Run!=null?"DYNO":e.Holding?"HOLD":e.Cut?"DFCO":"LIVE")}";
-        detail.Text=$"{e.Torque*.737562:0} lb-ft   •   MAP {e.Map:0} kPa   •   TPS {e.Tps:0}%\nλ {e.Wb:0.00} / {e.Target:0.00}   •   AFR {e.Wb*14.7:0.0}   •   Spark {e.Spark:0.0}°\nBoost {e.Boost:0.0} psi   •   Duty {e.Duty:0}%   •   Knock {e.Knocks}   •   KR {e.Kr:0.0}°\nCoolant {e.Ect:0}°C   •   Rail {e.RailKpa:0} kPa   •   Damage {e.Damage:0.0}%";
+        live.Text=$"{(bank==0?"A":"B")} • {e.T.Spec.Name}  •  {e.Rpm:0} RPM   {e.Power:0} hp   {(e.State==0?"OFF":e.State==1?"CRANK":e.Run!=null?"DYNO":e.Holding?"HOLD":e.Cut?"DFCO":"LIVE")}";
+        detail.Text=$"{e.Torque*.737562:0} lb-ft   •   MAP {e.Map:0} kPa   •   TPS {e.Tps:0}%\nλ {e.Wb:0.00} / {e.Target:0.00}   •   AFR {e.Wb*14.7:0.0}   •   Spark {e.Spark:0.0}°\nBoost {e.Boost:0.0} psi   •   Duty {e.Duty:0}%   •   Knock {e.Knocks}   •   KR {e.Kr:0.0}°\nFan {(e.CellFan?"ON":"OFF")} • {e.Ect:0}°C   •   Rail {e.RailKpa:0} kPa   •   Damage {e.Damage:0.0}%";
         engineButton.SetTitle(e.T.Spec.Label,UIControlState.Normal);kitButton.SetTitle(e.T.Kit,UIControlState.Normal);
         start.SetTitle(e.State==0?"Start engine":"Stop engine",UIControlState.Normal);
         holdButton.SetTitle(e.Holding?"Cell hold: ON":"Cell hold: OFF",UIControlState.Normal);

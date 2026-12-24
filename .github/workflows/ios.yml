@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   ios:
     runs-on: macos-15-intel
@@ -47,7 +47,16 @@ jobs:
           unzip -t dist/Powerband-unsigned.ipa
           shasum -a 256 dist/Powerband-unsigned.ipa
       - uses: actions/upload-artifact@v4
+        id: package
+        continue-on-error: true
         with:
           name: Powerband-unsigned-ios-arm64
           path: dist/Powerband-unsigned.ipa
           if-no-files-found: error
+
+      - name: Keep a draft download if Actions storage is full
+        if: steps.package.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ios-test-$GITHUB_RUN_ID" dist/Powerband-unsigned.ipa --draft --target "$GITHUB_SHA" --title "Powerband iPhone • $GITHUB_RUN_ID" --notes "Unsigned ARM64 device build for manual signing."

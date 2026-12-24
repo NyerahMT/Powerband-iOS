@@ -9,7 +9,38 @@ public sealed partial class Dashboard {
     bool padThrottle,padRoll,armed;
     int buttons;
     double repeatAt;
+    UIControl focus;
+    static IEnumerable<UIControl> ControlsIn(UIView view){
+        if(view.Hidden)yield break;
+        if(view is UIButton or UISlider){yield return (UIControl)view;yield break;}
+        if(view is UIScrollView or UIStackView)
+            foreach(var child in view.Subviews)foreach(var item in ControlsIn(child))yield return item;
+    }
+    void ClearFocus(){if(focus!=null)focus.Layer.BorderWidth=0;focus=null;}
+    void NavigateSettings(int key){
+        if((key&960)==0||pages[station] is not UIScrollView scroll)return;
+        var options=ControlsIn(scroll).ToList();if(options.Count==0)return;
+        int at=options.IndexOf(focus);
+        if(at<0)at=0;
+        else if((key&768)!=0)at=(at+((key&256)!=0?options.Count-1:1))%options.Count;
+        ClearFocus();focus=options[at];focus.Layer.BorderColor=accent.CGColor;focus.Layer.BorderWidth=2;
+        scroll.ScrollRectToVisible(focus.ConvertRectToView(focus.Bounds,scroll),false);
+        if((key&192)==0)return;
+        int sign=(key&128)!=0?1:-1;
+        if(focus is UISlider slider){
+            slider.Value=Math.Clamp(slider.Value+sign*(slider.MaxValue-slider.MinValue)/100f,slider.MinValue,slider.MaxValue);
+            slider.SendActionForControlEvents(UIControlEvent.ValueChanged);
+        }else if(focus==engineButton||focus==kitButton){
+            int model,turbo;
+            lock(audio.Gate){var e=audio.Engine;if(e.Run!=null||e.State!=0)return;model=e.T.Model;turbo=e.T.Turbo;}
+            if(focus==engineButton)model=(model+sign+Hardware.All.Length)%Hardware.All.Length;
+            else turbo=(turbo+sign+Hardware.Packages.Length)%Hardware.Packages.Length;
+            Replace(new Tune(model,turbo));
+        }else if(sign>0&&(buttons&128)!=0&&firstRight)focus.SendActionForControlEvents(UIControlEvent.TouchUpInside);
+    }
+    bool firstRight;
     void DropPad(){
+        ClearFocus();
         if(padThrottle||padRoll)Change(e=>{
             if(padThrottle){e.Pedal=0;pedal.Value=0;}
             if(padRoll){e.RollKey=false;e.ReleaseRoll();}
@@ -30,12 +61,13 @@ public sealed partial class Dashboard {
               (p.RightThumbstick.YAxis.Value>.6?1024:0)|(p.RightThumbstick.YAxis.Value<-.6?2048:0);
         float rt=p.RightTrigger.Value,lt=p.LeftTrigger.Value;
         if(!armed){armed=b==0&&rt<.04&&lt<.1;return;}
-        int press=b&~buttons;buttons=b;
+        int press=b&~buttons;buttons=b;firstRight=(press&128)!=0;
         bool Hit(int k)=>(press&k)!=0;
         if(Hit(8)){
             Change(e=>{e.Abort();e.Pedal=0;e.Holding=false;e.RollKey=false;e.ReleaseRoll();});
             pedal.Value=0;DropPad();return;
         }
+        if(station==1&&Hit(4)){SwitchBank();press&=~4;}
         if(Hit(1)||Hit(2))Show((station+(Hit(1)?5:1))%6);
         if(Hit(32))Show(station==1?0:1);
         Change(e=>{
@@ -44,8 +76,8 @@ public sealed partial class Dashboard {
             bool roll=lt>.16&&e.T.Drive.Enabled&&e.T.Turbo>0&&e.State==2&&e.Run==null&&!e.Holding;
             if(roll!=padRoll){e.RollKey=roll;if(!roll)e.ReleaseRoll();padRoll=roll;}
             if(e.Run!=null){padThrottle=false;return;}
-            if(rt>.035||padThrottle){
-                padThrottle=rt>.035;
+            if((rt>.035&&e.State==2&&!e.Holding)||padThrottle){
+                padThrottle=rt>.035&&e.State==2&&!e.Holding;
                 e.Pedal=padThrottle?Math.Clamp((rt-.035)/.965,0,1):0;
                 pedal.Value=(float)e.Pedal*100;
             }
@@ -65,7 +97,8 @@ public sealed partial class Dashboard {
             float axis=p.LeftThumbstick.XAxis.Value;
             if(Math.Abs(axis)<.35)mapReady=true;
             if(mapReady&&Math.Abs(axis)>.7){mapReady=false;map=(map+(axis>0?1:maps.Length-1))%maps.Length;BuildGrid();}
-        }else if(station==5&&(Hit(64)||Hit(128))){logMode=(logMode+(Hit(128)?1:7))%8;UpdateLogger();}
+        }else if(station>=2&&station<=4)NavigateSettings(press);
+        else if(station==5&&(Hit(64)||Hit(128))){logMode=(logMode+(Hit(128)?1:7))%8;UpdateLogger();}
         else if(station==0&&Hit(256))Change(e=>{if(e.Run==null)e.Holding=!e.Holding;});
     }
     bool mapReady=true;
