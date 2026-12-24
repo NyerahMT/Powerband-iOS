@@ -7,10 +7,7 @@ namespace Powerband;
 // advances the simulator while audio is active. UI reads/writes use Gate.
 public sealed class Audio : IDisposable {
     public readonly object Gate = new();
-    public Engine Engine = new(new Tune(0,0));
-    private Motor motor = new();
-    public int Pipe = 1;
-    public double Volume = .65;
+    public Action<short[]> Render;
     private readonly short[] block = new short[400], output = new short[1600];
     private IntPtr queue;
     private GCHandle self;
@@ -42,7 +39,7 @@ public sealed class Audio : IDisposable {
     void Fill(IntPtr aq, IntPtr buffer) {
         lock(Gate) {
             for(int k=0;k<4;k++) {
-                motor.Block(Engine,block,Pipe,1,Volume,false);
+                Render(block);
                 Array.Copy(block,0,output,k*400,400);
             }
         }
@@ -71,8 +68,6 @@ public sealed class Audio : IDisposable {
             Error="";
         } catch(Exception e) { Error=e.Message; Stop(); }
     }
-    public void Configure(Action<Motor> change){lock(Gate)change(motor);}
-    public void Replace(Tune tune) { lock(Gate) { Engine=new Engine(tune); var old=motor;motor=new Motor {Room=old.Room,TurboLevel=old.TurboLevel,DecelLevel=old.DecelLevel,PopLevel=old.PopLevel,Distance=old.Distance,Decay=old.Decay,Body=old.Body,Mic=old.Mic,Valve=old.Valve}; } }
     public void Fault(string reason){Error=reason;Stop();}
     public void Stop() {
         active=false;
