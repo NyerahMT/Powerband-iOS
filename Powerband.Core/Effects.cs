@@ -15,33 +15,57 @@ sealed class Duct {
     }
 }
 
-// Separate from the normal cylinder IR. A pressure wave excites the exhaust,
-// followed by a slower low-frequency decay and small pockets of burning fuel.
+// A short pressure front excites a longer turbulent tail. No scheduled
+// secondary bangs. Different bores, pipe lengths and gas temperatures shift
+// the resonances. All coefficients are prepared outside the sample loop.
 sealed class Afterfire {
-    int age=48000,second,third;
-    double amp,body,pressure,crack,boom,metal,low,high,pitch,drop,scatter;
-    public void Start(double energy,double random,int pipe){
-        age=0;second=(int)(1900+510*random);third=(int)(4320-850*random);
-        amp=energy;pitch=(74+11*random+pipe*5)*Math.PI/24000;
-        scatter=.26+.12*random;
-        drop=1.45;pressure=1;crack=1;
+    readonly Duct bass=new Duct(),shell=new Duct(),edge=new Duct();
+    int age=19200;
+    double amp,pressure,jet,decay,edgeDecay,low,hardness;
+    public void Start(double energy,double random,int pipe,double length,double bore,double temp,int kind){
+        double velocity=Math.Sqrt(401*(273.15+Math.Max(0,temp)*.38));
+        double note=Tune.Clip(velocity/(4*length),46,138)*(1+.045*random);
+        bass.Set(note,26+7*pipe);
+        shell.Set(3.1*note,96+26*pipe);
+        edge.Set((860+500*pipe+125*random)*65/bore,720+150*pipe);
+        hardness=(kind==0?.50:kind==1?1:.77)*(.8+.24*pipe);
+        amp=energy*(.88+.13*random);
+        decay=Math.Exp(-1/(48000*(.067+.02*energy-.011*hardness)));
+        edgeDecay=Math.Exp(-1/(48000*(.007+.007*(1-hardness*.55))));
+        age=0;pressure=jet=1;low=0;
     }
     public double Next(double n){
         if(age>=19200)return 0;
-        if(age==second||age==third){
-            pressure+=scatter;crack+=scatter*1.4;scatter*=.44;
-        }
-        double attack=Math.Min(1,age/53.0);
-        double envelope=attack*Math.Min(1,(19200-age)/800.0);
+        double window=Math.Min(1,age/42.0)*Math.Min(1,(19200-age)/1350.0);
         age++;
-        body+=(pressure-body)*.022;
-        boom+=pitch*(1+drop);
-        metal+=pitch*(2.7+drop*1.7);
-        high+=.39*(n-high);low+=.029*(high-low);
-        double thud=body*(.74*Math.Sin(boom)+.26*Math.Sin(metal)+1.57*low);
-        double bark=crack*(.72*high+1.65*low);
-        pressure*=.999713;crack*=.99892;drop*=.9989;
-        return envelope*amp*(thud+bark);
+        low+=.24*(n-low);
+        double body=.68*bass.Pass(n)+.34*shell.Pass(n)+.27*low;
+        double bark=hardness*(.69*edge.Pass(n)+.49*(n-low));
+        double sample=amp*window*(pressure*body+jet*bark);
+        jet*=edgeDecay;pressure*=decay;
+        return sample;
+    }
+}
+
+// Fractional round-trip delay in the tail section. Smooth the read head so a
+// live length edit does not click. Open-end reflections invert pressure.
+sealed class Tailpipe {
+    readonly double[] line=new double[2048];
+    int pos;
+    double lag=440,target=440,returning,color,feedback,amount;
+    public void Update(double length,double bore,double temp,int pipe,bool turbo){
+        target=96000*length/Math.Sqrt(401*(273.15+.36*Math.Max(0,temp)));
+        color=Tune.Clip((.12+.054*pipe)*bore/65,.07,.42);
+        feedback=.25+pipe*.07;
+        amount=(turbo?.16:.21)+pipe*.039;
+    }
+    public double Pass(double source){
+        lag+=.00041*(target-lag);
+        int whole=(int)lag;
+        double reflection=Tune.Mix(line[(pos-whole)&2047],line[(pos-whole-1)&2047],lag-whole);
+        returning+=color*(reflection-returning);
+        line[pos]=source-feedback*returning;pos=(pos+1)&2047;
+        return source-amount*returning;
     }
 }
 sealed class Compressor {
@@ -58,12 +82,12 @@ sealed class Compressor {
         double flow=Tune.Clip(e.Air/(e.T.Model==3?390:200),0,1);
         // Shaft order and housing resonance have different bandwidths. The
         // narrow peak recedes as the throttle closes while the rotor coasts.
-        double centre=390+e.Spool*14.6;
+        double centre=Math.Max(240,e.Spool*1000/60);
         rotor.Set(centre,31+speed*66);
-        blade.Set(1100+e.Spool*24,220+140*speed);
+        blade.Set(Math.Min(10900,centre*(e.T.Turbo==1?4.1:3.6)),290+320*speed);
         port.Set(800+force*1190+speed*460,style==0?720:440);
         target=Math.Pow(speed,1.55)*(.21+.46*flow+.33*Tune.Clip(e.Charge/10,0,1));
-        gate=e.Gate*speed;
+        gate=e.Gate*speed*(.37+.63*flow);
         releaseRate=2*Math.PI*(6+force*12)/48000;
         bladeLevel=e.T.Turbo==2?.047:.063;
     }
@@ -84,14 +108,16 @@ sealed class Compressor {
     }
 }
 public partial class Motor {
+    readonly Tailpipe tailpipe=new Tailpipe();
+    public double TailLength=2.15;
     readonly Compressor compressor=new Compressor();
     readonly Afterfire[] bursts={new Afterfire(),new Afterfire(),new Afterfire()};
     int nextBurst;
     public int Valve;
     public double PopLevel=1,Distance=.35,Decay=.58,Body=1;
     double airLoss,airSide,smoothedDistance=.35,pipeGain=1,bodyGain=1,turboGain=.85,popGain=1,listenerRear=.87,listenerFront=1;
-    public void Pop(double amp,int pipe){
-        bursts[nextBurst].Start(amp,Noise(),pipe);
+    public void Pop(double amp,int pipe,double bore=65,double temp=610,int kind=0){
+        bursts[nextBurst].Start(amp,Noise(),pipe,TailLength,bore,temp,kind);
         nextBurst=(nextBurst+1)%bursts.Length;
     }
     public void VentNow(double amp){compressor.Open(amp);Releases++;}

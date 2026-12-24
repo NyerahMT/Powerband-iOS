@@ -7,7 +7,7 @@ public partial class Tune {
     public static readonly double[] P={15,25,35,45,55,65,75,85,95,100};
     
     static readonly double[] Timing={14,15,17,19,21,23,24,25,25,25,26,27,28,29,30,31,32};
-    public static readonly double[] Min={30,.68,-10,-40,0,-20,0,0}, Max={145,1.25,55,40,100,10,16,95};
+    public static readonly double[] Min={30,.68,-45,-40,0,-20,0,0}, Max={145,1.25,55,40,100,10,16,95};
     public double[] Table=new double[1360];
     public double Idle=900,Limit=7600,Flow=350,Dead=.82,Accel=75,Octane=93,Fan=94;
     public bool Closed=true,Guard=true,DFCO=true,FuelCut=false,Cold=false;
@@ -29,7 +29,7 @@ public partial class Tune {
     }
     public Tune Copy(){var t=(Tune)MemberwiseClone();t.Table=(double[])Table.Clone();t.Drive=Drive.Copy();if(Build!=null)t.Build=Build.Copy();return t;}
     public double Get(int m,int i,int j){return Table[m*170+j*17+i];}
-    public void Set(int m,int i,int j,double v){Table[m*170+j*17+i]=Math.Round(Clip(v,Min[m],Max[m]),m==1?2:1,MidpointRounding.AwayFromZero);}
+    public void Set(int m,int i,int j,double v){Table[m*170+j*17+i]=Math.Round(Clip(v,Min[m],Max[m]),m==1?3:1,MidpointRounding.AwayFromZero);}
     public double Read(int m,double x,double y){
         int i=Math.Min(15,(int)x),j=Math.Min(8,(int)y);
         return Mix(Mix(Get(m,i,j),Get(m,i+1,j),x-i),Mix(Get(m,i,j+1),Get(m,i+1,j+1),x-i),y-j);
@@ -38,7 +38,7 @@ public partial class Tune {
 public class Pull {
     public List<double[]> Points=new List<double[]>();
     public double Start,Launch,HP,TQ,PeakR,MaxKR,Lean,Damage,Elapsed;
-    public int Knocks,Number;
+    public int Knocks,Number,RecordedWidth;
     public bool Clean,Staging=true,Tripped;
     public double PeakBoost,PeakDuty,MinRail,PeakSpeed,PeakOil;
     public Tune Tune;
@@ -53,37 +53,40 @@ public partial class Engine {
         Ect,Iat=29,Damage,Kr,Trim,Phase,Pulse,Miss,Power,Torque,Air,Pw,Duty,Spark,
         Lambda=1,Wb=1,Target=1,BaseSpark;
     public string Message="";
-    double age,idleI,closedFor,film,residue,lastPop,lopePhase,roller;
+    double age,idleI,closedFor,film,lopePhase,roller;
     public double PopEnergy;
     double[] delay=new double[28];
     int di;
     uint seed=3421;
-    public Engine(Tune t){T=t;Exhaust=24;OilTemp=Ect=t.Cold?22:87;for(int i=0;i<delay.Length;i++)delay[i]=1;}
+    public Engine(Tune t){T=t;CompressorTemp=CoreTemp=OutletTemp=Exhaust=t.Ambient;Iat=t.Ambient+5;OilTemp=Ect=t.Cold?t.Ambient-2:87;for(int i=0;i<delay.Length;i++)delay[i]=1;}
     public Engine Snapshot(){return (Engine)MemberwiseClone();}
     static double C(double v,double a,double b){return Tune.Clip(v,a,b);}
     static double Sq(double a){return a*a;}
     double Next(){seed=unchecked(1664525*seed+1013904223);return seed/4294967296.0;}
     public void Start(){
         if(State!=0||Damage>=100)return;
-        ReleaseRoll();cutDelay=Decel=0;residue=PopEnergy=0;lastPop=Time;State=1;age=closedFor=Trim=Kr=idleI=film=Pedal=0;Message="";Cut=Limit=false;
+        ReleaseRoll();cutDelay=Decel=0;tailFuel=PopEnergy=skipDebt=liftTime=0;readyAt=Time;State=1;age=closedFor=Trim=Kr=idleI=film=Pedal=0;Message="";Cut=Limit=false;
     }
     public void Stop(string reason=""){
-        ReleaseRoll();Decel=0;Abort(reason);State=0;Cut=Limit=Knock=Closed=false;
+        ReleaseRoll();Decel=CutFraction=LiftRetard=tailFuel=0;Abort(reason);State=0;Cut=Limit=Knock=Closed=false;
     }
     public void Begin(){
         if(State!=2||Run!=null)return;
-        ReleaseRoll();Holding=false;Pedal=0;Message="";Run=new Pull{Start=Time,Damage=Damage,Tune=T.Copy()};
+        ReleaseRoll();Holding=false;Pedal=0;Message="";Run=new Pull{RecordedWidth=FrameWidth,Start=Time,Damage=Damage,Tune=T.Copy()};
     }
     public void Abort(string reason="Pull aborted"){Run=null;Holding=false;Pedal=0;Message=reason;}
-    public const int FrameWidth=38;
+    public const int FrameWidth=46;
     public double[] Frame(){
         return new[]{Time,Rpm,Map,Tps,Wb*14.7,Target*14.7,Wb,Spark,Kr,Power,Torque*.737562,Duty,Pw,Trim,Iat,Ect,Air,Knocks,Damage,Over?3:Limit?2:Cut?1:Rolling?4:0,Boost,Aim,WG,Spool,Charge,Exhaust,PedalPct,Correction,Gate*100,
-            RailKpa,PumpUse,InletLoss,BackPressure,CamPhase,PistonSpeed,OilTemp,KnockMargin,CoolerLoss};
+            RailKpa,PumpUse,InletLoss,BackPressure,CamPhase,PistonSpeed,OilTemp,KnockMargin,CoolerLoss,
+            T.Ambient,CompressorTemp,CoreTemp,OutletTemp,CoreKW,CutFraction*100,LiftRetard,DeadCommand};
     }
     public void Tick(){
+        FiringCount=0;
         if(State==0 && Rpm==0&&(!coupled||loadNm>=0)){
             CoolerLoss=KnockMargin=crankNm=Air=Duty=Pw=PumpUse=PistonSpeed=InletLoss=BackPressure=0;
-            Ect+=(22-Ect)*Dt*.0035;Iat+=(24+.24*(Ect-24)-Iat)*Dt*.04;
+            Ect+=(T.Ambient-2-Ect)*Dt*.0035;Exhaust+=(T.Ambient-Exhaust)*Dt*.12;
+            Charge=0;ChargeCooling(1);
             Thermal(false,1);Spool=Charge=Boost=Vent=Gate=shaft=WG=0;Over=false;return;}
         Time+=Dt;
         var spec=T.Spec;double size=spec.Litres/2;
@@ -124,31 +127,23 @@ public partial class Engine {
         // Speed-density air charge in mg per cylinder. Physical breathing is independent of the ECU map.
         double charge=p*spec.Litres*1000/spec.Count/(.287*(273.15+Iat)),air=charge*Breathing(r,p)/100;
         Air=air*r*spec.Count/120000;Target=T.Read(1,X,Y);
+        UpdateOverrun(live,r,idle);
+        double enrichment=PrepareStrategies(r,live);
         double warm=1+.18*cold+.085*Math.Exp(-age/1.7);
-        double fuel=charge*T.Read(0,X,Y)/100/(14.7*Target)*(1+T.Read(3,X,Y)/100)*(1+Trim/100)*warm;
+        double fuel=charge*T.Read(0,X,Y)/100/(14.7*Target)*(1+T.Read(3,X,Y)/100)*(1+Trim/100)*warm*enrichment;
         double cycle=120000/Math.Max(200,r),filmTarget=4.2*fuel;
         double wet=C((filmTarget-film)/.32*cycle/1000,-fuel*.26,fuel*.42);
-        UpdateOverrun(live,r,idle);
-
-        if(r>=T.Limit)Limit=true;
-        if(r<T.Limit-155||!live)Limit=false;
-        bool injecting=on&&!Over&&!Cut&&!(Limit&&T.FuelCut);
-        if(injecting)film+=wet*Dt*1000/cycle;else film*=Math.Exp(-Dt/.4);
-        double wanted=T.Dead+(fuel+Math.Max(0,wet)*T.Accel/100)/(T.Flow*.745/60);
-        Pw=injecting?Math.Min(wanted,.97*cycle):0;Duty=100*Pw/cycle;
-        double delivered=Math.Max(.1,FuelMass(cycle,p)-wet);
+        double fraction=on&&!Over&&!Cut?(T.FuelCut?1-CutFraction:1):0;
+        bool injecting=fraction>0;
+        if(injecting)film+=wet*Dt*1000/cycle*fraction;else film*=Math.Exp(-Dt/.4);
+        DeadCommand=T.Dead*(1+T.Drive.DeadComp*.01*(14/(14+T.VoltageDelta)-1));
+        double wanted=DeadCommand+(fuel+Math.Max(0,wet)*T.Accel/100)/(T.Flow*.745/60);
+        Pw=injecting?Math.Min(wanted,.97*cycle):0;Duty=100*Pw/cycle*fraction;
+        double delivered=Math.Max(.1,FuelMass(cycle,p,fraction)-wet);
         Lambda=injecting?C(air/(14.7*delivered),.45,1.7):1.7;
-        // Hold the recent rich load through throttle closure. The wideband is already
-        // lean by the time DFCO opens a fresh path for oxygen into the exhaust.
-        double rich=live&&injecting&&p>72&&r>2350?C((.987-Lambda)*5.4,0,1)*C((r-1800)/2200,0,1):0;
-        residue+=(rich-residue)*Dt/(rich>residue?.083:.67);
-        bool sparkCut=live&&Limit&&injecting;
-        if(live&&!Rolling&&Time-lastPop>.16&&((closedFor>.051&&r>1850&&residue>.115)||sparkCut&&residue>.09)){
-            Pops++;PopEnergy=C(.31+residue*.95+(sparkCut?.08:0),.28,1.15);
-            lastPop=Time;residue*=sparkCut?.46:.09;
-        }
-        Wb+=(delay[di]-Wb)*Dt/.088;delay[di]=on?Lambda:1;di=(di+1)%delay.Length;
-        Closed=T.Closed&&live&&age>3&&Ect>57&&p<72&&r<4800&&!Cut&&!Limit&&!Rolling;
+        // Wideband oxygen reads lean through skipped events even on ignition cut.
+        Wb+=(delay[di]-Wb)*Dt/.088;delay[di]=on?Tune.Mix(Lambda,1.7,RollSkip?1:CutFraction):1;di=(di+1)%delay.Length;
+        Closed=T.Closed&&live&&age>3&&Ect>57&&p<72&&r<4800&&!Cut&&CutFraction==0&&!Rolling&&Decel<.01;
         Trim=C(Trim+(Closed?((Duty>=96||PumpUse>100)&&Wb>Target?0:(Wb-Target)*62):-Trim*7)*Dt,-20,20);
         BaseSpark=T.Read(2,X,Y);
         Correction=T.Read(5,X,MapY(5));
@@ -157,35 +152,21 @@ public partial class Engine {
         double ceiling=mbt+3.1+(96-Math.Min(100,p))*.26-.052*Math.Max(0,p-100)+(T.Octane-93)*.92-(Lambda-.88)*24
             -(Iat-30)*.17-Math.Max(0,Ect-95)*.25-2.6*Math.Exp(-Sq((r-4400)/1200));
         if(T.Build!=null)ceiling-=(T.Build.Compression-Blueprint.FactoryCompression[T.Model])*1.2*C((p-48)/52,0,1);
-        Kr=T.Guard?Math.Max(0,Kr-Dt*1.6):0;Spark=spark-Kr-RollRetard;
+        Kr=T.Guard?Math.Max(0,Kr-Dt*1.6):0;
+        double approach=live&&!Rolling&&!Over?C(1-(T.Limit-r)/Math.Max(200,T.Drive.SoftBand),0,1)*C(PedalPct/70,0,1):0;
+        Spark=Math.Max(-65,spark-Kr-RollRetard-LiftRetard-approach*T.Drive.LimitRetard);
+        TailBurn(r,delivered,injecting,live);
         double excess=Spark-ceiling;KnockMargin=-excess;
         Miss=C(Math.Max((.72-Lambda)*4.7,(Lambda-1.14)*3.1)+Damage*.001,0,1);
-        Phase+=r*Dt*spec.Count/120;
         bool cut=Limit||Cut||Over||!on;
-        while(Phase>=1){
-            Phase--;Cylinder=(Cylinder+1)%spec.Count;
-            RollCombustion(r,cut);
-            Knock=live&&!cut&&!RollSkip&&excess>Next()*.9;
-            Pulse=Next()<Miss?-1:(Next()-.5)*(.08+.35*Miss+.07*(1-Math.Min(1,p/100)));
-            if(live&&!cut&&T.Build!=null){
-                double overlap=T.Build.Lope*C((2050-r)/1050,0,1);
-                lopePhase+=2*Math.PI/spec.Count*.55;
-                if(Pulse>-.9)Pulse+=overlap*(.36*Math.Sin(lopePhase)+.32*(Next()-.5)-.09);
-            }
-            if(Knock){
-                Knocks++;if(Run!=null&&!stage)Run.Knocks++;
-                if(T.Guard)Kr=Math.Min(12,Kr+1.9);
-                Damage+=Math.Max(.002,Math.Pow(excess,1.65)*.006);
-            }
-        }
-        if(cut)Knock=false;
+        double firing=Combust(r,p,excess,cut,stage,live);
         // Lean cycles cannot release more energy than the fuel actually delivered.
         double burn=Math.Min(1,1/Lambda)*C(1-Sq(Lambda-.89)*2.4,.15,1)*C(1-Sq(mbt-Spark)*.0013,.1,1);
         // Indicated energy per 720 degrees less friction and pumping loss. Absorber can only remove torque.
         double work=spec.Count*air*43/14.7*.432*spec.Eff/(4*Math.PI);
         double friction=size*(16+.0012*r+.00000019*r*r+8*cold+.134*Math.Max(0,100-p)+(Fan?1.4:0)+Math.Max(0,p-100)*(T.Turbo==1?.11:.055));
         friction+=BackPressure*spec.Litres/(4*Math.PI);
-        double gross=live&&!cut&&!RollSkip?work*C(.46+p*.009,.5,1)*burn*(1+Pulse)*(1-Damage*.005):0;
+        double gross=work*C(.46+p*.009,.5,1)*burn*firing*(1-Damage*.005);
         Torque=Tune.Mix(Torque,live?gross-friction:0,Dt/.06);Power=Torque*r/7120.91;
         double brake,inertia;
         LoadShaft(r,size,hold,stage,set,lifting,out brake,out inertia);
@@ -201,8 +182,7 @@ public partial class Engine {
         if(live&&Rpm<340)Stop("Engine stalled");
         if(on)age+=Dt;
         if(Ect>T.Fan)Fan=true;if(Ect<T.Fan-4)Fan=false;
-        Ect+=Dt*((live?.36+Math.Max(0,Power)*.008/size:0)-(Ect-22)*(.0035+(Fan?.020:0)));
-        if(T.Turbo==0)Iat+=Dt*((24+(Ect-24)*.2-Air*.054/size)-Iat)*.08;
+        Ect+=Dt*((live?.36+Math.Max(0,Power)*.008/size:0)-(Ect-T.Ambient+2)*(.0035+(Fan?.020:0)));
         if(live&&!cut&&p>81&&r>2500)Damage+=Dt*(Math.Max(0,Lambda-1.02)*14+Math.Max(0,Ect-110)*.5);
         Thermal(live,size);
         if(Damage>=100){Damage=100;Stop("Engine damaged  /  Reset required");}
@@ -222,7 +202,7 @@ public partial class Engine {
                 if(Power>u.HP){u.HP=Power;u.PeakR=r;}
                 u.TQ=Math.Max(u.TQ,Torque*.737562);
             }
-            if(r>=T.Limit-15){
+            if(r>=T.Limit-Math.Max(15,T.Drive.SoftBand)){
                 u.Damage=Damage-u.Damage;u.Clean=!u.Tripped&&u.Knocks==0&&u.Lean<.1&&u.Damage<.05;
                 u.Elapsed=Time-u.Launch;Result=u;Abort(u.Clean?"Clean pull":"Review pull");
             }

@@ -76,19 +76,24 @@ public partial class Tune {
 public partial class Engine {
     public double PedalPct,Boost,Aim,WG,Spool,Vent,Correction,Charge,Exhaust,Gate,Blade,BoostPeak;
     public bool Over;
-    double shaft,integrator,soak;
+    double shaft,integrator;
     public double MapY(int m){
         return m==5?Tune.Axis(Tune.Temps,Iat):m>=4?Tune.Axis(Tune.PedalP,PedalPct):Y;
     }
     // Compressor pressure upstream of the throttle. The rotor stores energy between firing events.
     // Exhaust mass flow and temperature set turbine drive; bypass and compressor flow unload the rotor.
     void Induction(double r,double plate,bool live){
-        double exhaustGoal=live?300+4.4*Math.Min(Map,100)+1.05*Math.Max(0,Map-100)+145*r/8000+(T.BestSpark(X,Map)-Spark)*4:24;
-        // The timing term above already includes commanded ALS retard.
-        // Only heat from skipped events is additional.
-        if(RollSkip)exhaustGoal+=8;
-        Exhaust+=Dt*(C(exhaustGoal,24,1040)-Exhaust)/.53;
-        if(T.Turbo==0){CoolerLoss=Boost=Aim=WG=Spool=Vent=Charge=Gate=0;Over=false;return;}
+        double retard=C(T.BestSpark(X,Map)-Spark,-15,65);
+        double exhaustGoal=T.Ambient;
+        if(live){
+            // Mixture, late combustion and unlit cylinders change turbine inlet heat.
+            double firing=300+4.4*Math.Min(Map,100)+1.05*Math.Max(0,Map-100)+145*r/8000;
+            firing+=retard*3.8+185*C(Lambda-.91,-.22,.12);
+            double unlit=Cut||Over?1:RollSkip?.16:CutFraction*(T.FuelCut?1:.36);
+            exhaustGoal=Tune.Mix(firing,125+.55*Ect,unlit);
+        }
+        Exhaust+=Dt*(C(exhaustGoal,T.Ambient,1120)-Exhaust)/.53;
+        if(T.Turbo==0){CoolerLoss=Boost=Aim=WG=Spool=Vent=Charge=Gate=0;Over=false;ChargeCooling(1);return;}
         double x=Tune.Axis(Tune.R,r),j=Tune.Axis(Tune.PedalP,PedalPct);
         Aim=Rolling?RollTarget:T.Read(6,x,j);
         double error=Aim-Boost;
@@ -105,7 +110,7 @@ public partial class Engine {
         bool small=T.Turbo==1;
         double perUnit=T.Model==3?.5:1;
         double correctedFlow=Air*perUnit/Math.Max(1,1+Boost/14.5);
-        double drive=live&&!Cut&&!Limit&&!Over?correctedFlow*Math.Sqrt(Exhaust/780)*(.3+.7*plate):0;
+        double drive=live&&!Cut&&!Over?correctedFlow*Math.Sqrt(Math.Max(0,Exhaust)/780)*(1-CutFraction*(T.FuelCut?1:.58))*(.3+.7*plate):0;
         // Turbine work follows the available expansion ratio across the wheel.
         double outlet=100+BackPressure;
         double inlet=100+Math.Max(25,Charge*10);
@@ -127,10 +132,9 @@ public partial class Engine {
         Charge+=Dt*((potential-Charge)/.072-release/.018);
         Charge=C(Charge,0,22);
         CoolerLoss=C(T.CoreDrop*Sq(Air*perUnit/250)/(1+Charge/14.5),0,40);
-        double rise=(24+273.15)*(Math.Pow(1+Charge/14.5,.286)-1)/(small?.69:.75);
-        soak+=Dt*(rise*.14-soak)/9;
-        double airTemp=24+(Ect-24)*.2-Air*.054*2/T.Spec.Litres+rise*(1-T.Intercooler/100)+soak;
-        Iat+=Dt*(airTemp-Iat)/.62;
+        double island=correctedFlow/(small?116:191);
+        double efficiency=(small?.71:.77)-.14*Sq(island-1)-.11*Sq(Charge/13-1);
+        ChargeCooling(C(efficiency,.53,.78));
     }
 }
 }

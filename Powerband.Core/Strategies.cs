@@ -4,11 +4,16 @@ namespace Powerband {
 // Values belong to the selected tune bank. Engine state and held keys never serialize.
 public sealed class DriveSettings {
     public double CutIn=2180,CutOut=1550,DelayMs=220,ClosedTps=.9,MinEct=45;
+    public double LimitRetard,DropDelta,SoftBand,LiftDegrees,LiftFuel,DurationDelta,DeadComp;
+    public double ResumeDrop{get{return 155+DropDelta;}}
+    public double LiftDuration{get{return 950+DurationDelta;}}
     public bool Enabled;
     public double MinSpeed=3200,MinPedal=70,Boost=7,Retard=22,Seconds=3;
     public DriveSettings Copy(){return (DriveSettings)MemberwiseClone();}
     public bool Valid(){
-        return CutIn>=1500&&CutIn<=5500&&CutOut>=1000&&CutOut<=CutIn-100&&DelayMs>=0&&DelayMs<=2000&&
+        return LimitRetard>=0&&LimitRetard<=40&&ResumeDrop>=40&&ResumeDrop<=600&&SoftBand>=0&&SoftBand<=900&&LiftDegrees>=0&&LiftDegrees<=60&&
+            LiftFuel>=0&&LiftFuel<=30&&LiftDuration>=150&&LiftDuration<=3500&&DeadComp>=0&&DeadComp<=150&&
+            CutIn>=1500&&CutIn<=5500&&CutOut>=1000&&CutOut<=CutIn-100&&DelayMs>=0&&DelayMs<=2000&&
             ClosedTps>=.2&&ClosedTps<=6&&MinEct>=0&&MinEct<=95&&MinSpeed>=2000&&MinSpeed<=5500&&
             MinPedal>=40&&MinPedal<=100&&Boost>=2&&Boost<=15&&Retard>=5&&Retard<=40&&Seconds>=.5&&Seconds<=5;
     }
@@ -70,9 +75,9 @@ public partial class Engine {
         // Update only on crank crossings, retaining the decision between
         // events. This yields an uneven firing sequence around captured rpm.
         RollSkip=Rolling&&!cut&&rpm>=RollSpeed;
-        if(RollSkip&&Pw>0&&Time>=nextCrackle){
-            Pops++;PopEnergy=.22+.31*lateBurn+.08*C(Boost/10,0,1);
-            nextCrackle=Time+.086+.116*Next();
+        if(RollSkip&&Pw>0&&Time>=nextCrackle&&Time>=readyAt){
+            BurstType=2;Pops++;PopEnergy=.22+.31*lateBurn+.08*C(Boost/10,0,1);
+            nextCrackle=readyAt=Time+.18+.15*Scatter();
         }
     }
 }

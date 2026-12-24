@@ -11,7 +11,7 @@ public partial class Tune {
         return TrialId==1?VoltageDelta>=-1:TrialId==2?PumpLph>40:TrialId==3?PipeDelta>=0:false;
     }
     internal bool SystemsValid(){
-        return RotorDelta>=-40&&RotorDelta<=80&&GateDelta>=-2&&GateDelta<=5&&CoreDrop>=0&&CoreDrop<=20&&
+        return CoolingValid()&&RotorDelta>=-40&&RotorDelta<=80&&GateDelta>=-2&&GateDelta<=5&&CoreDrop>=0&&CoreDrop<=20&&
             TrialId>=0&&TrialId<=3&&TrialStart>=0&&RunnerDelta>=-160&&RunnerDelta<=200&&ThrottleDelta>=-30&&ThrottleDelta<=30&&
             PipeDelta>=-25&&PipeDelta<=35&&RailDelta>=-100&&RailDelta<=200&&VoltageDelta>=-4&&VoltageDelta<=1&&
             PumpLph>=0&&PumpLph<=600&&PhaseLow>=-20&&PhaseLow<=20&&PhaseHigh>=-20&&PhaseHigh<=20&&
@@ -71,11 +71,11 @@ public partial class Engine {
         double shifted=Tune.Axis(Tune.R,r*(1+T.RunnerDelta/360*C((r-900)/4200,0,.55))+54*CamPhase);
         return T.TrueVE(shifted,p);
     }
-    double FuelMass(double cycle,double p){
+    double FuelMass(double cycle,double p,double fraction){
         double volts=14+T.VoltageDelta;
-        double dead=.82*14/volts*Math.Sqrt(1+T.RailDelta/600);
+        double dead=.82*14/volts*Math.Sqrt(.5+RailKpa/600);
         double open=Math.Max(0,Pw-dead);
-        double rated=open/cycle*T.Injector*T.Spec.Count*.06;
+        double rated=fraction*open/cycle*T.Injector*T.Spec.Count*.06;
         double supply=T.PumpLph*volts/14;
         double target=300+T.RailDelta-(T.FixedRail?p-100:0);
         PumpUse=supply>0?100*rated*Math.Sqrt(Math.Max(0,target)/300)/supply:0;
@@ -85,10 +85,7 @@ public partial class Engine {
     }
     void Thermal(bool live,double size){
         OilTemp+=Dt*((Ect-OilTemp)*.022+(live?Math.Max(0,Power)*.003/size:0));
-        if(CellFan){
-            Ect-=Dt*Math.Max(0,Ect-24)*.008;
-            Iat-=Dt*Math.Max(0,Iat-24)*.06;
-        }
+        if(CellFan)Ect-=Dt*Math.Max(0,Ect-T.Ambient)*.008;
         if(live)Damage+=Dt*(.22*Sq(Math.Max(0,PistonSpeed-26))+.045*Sq(Math.Max(0,OilTemp-140))
             +C((55-OilTemp)/35,0,1)*.08*Sq(Math.Max(0,PistonSpeed-15)));
     }

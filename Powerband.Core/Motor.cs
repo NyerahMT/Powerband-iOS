@@ -14,7 +14,7 @@ public partial class Motor {
     readonly double[] gain=new double[3],ring=new double[32768];
     readonly double[] bias={1,1.05,.99,.96,1.02,.97,1.04,.95},header={.0002,.00032,.00008,.00058,.00041,.00018,.00060,.00015};
     int index,seed=7942,knocks,pops;
-    double rpm,load,open,active,low,dc,hiss,air,chamber,tick,hit,bell,rev,volume;
+    double rpm,load,open,active,low,dc,hiss,air,chamber,tick,hit,bell,rev,rotation,volume;
     Engine lastEngine;
     public int Fires;
     public Motor(){
@@ -45,17 +45,23 @@ public partial class Motor {
     }
     readonly double[] intakeWave=new double[256];
     int waveIndex;
-    void Fire(Engine e,int pipe,int c){
+    void Fire(Engine e,int pipe,Firing eventData){
         Fires++;
         var spec=e.T.Spec;
-        int id=spec.Order[c]-1;
+        int id=spec.Order[eventData.Cylinder]-1;
         int bank=spec.Split?(id%2==0?-1:1):0;
         LastBank=bank;
-        double rough=Math.Min(.34,Math.Abs(e.Lambda-.93)*.48+.033+.055*(1-load));
+        double rough=Math.Min(.19,Math.Abs(e.Lambda-.93)*.24+.012+.026*(1-load));
         double power=(.19+.83*load+.013*e.Boost)*bias[id]*(1+Noise()*rough)*Math.Sqrt(4.0/spec.Count);
         double length=e.T.Model==3?1.25:e.T.Model==1?1.07:e.T.Model==2?.96:1;
+        power*=Tune.Clip(1+eventData.Variation*.85,.36,1.55);
+        // Charge mass governs pulse strength. Cam timing and bore change
+        // spectral width. Keep the actual firing order and bank spacing.
+        double cylinder=e.Air*120/Math.Max(400,e.Rpm)/spec.Count;
+        power*=Tune.Clip(.81+.34*cylinder/(spec.Litres/spec.Count),.78,1.38);
+        length*=Math.Pow((65+e.T.PipeDelta)/65,.19)*(1+.0016*e.CamPhase);
         if(e.T.Build!=null){
-            power*=Tune.Clip(1+e.Pulse*.85,.36,1.55)*Math.Pow(spec.Litres/Hardware.All[e.T.Model].Litres,.31);
+            power*=Math.Pow(spec.Litres/Hardware.All[e.T.Model].Litres,.31);
             length*=Math.Pow(spec.Litres/Hardware.All[e.T.Model].Litres,.18)*(1+.095*e.T.Build.Lope);
             power*=1+e.T.Build.Lope*.13*Noise();
         }
@@ -71,8 +77,8 @@ public partial class Motor {
             Excite(0,pump*(pipe==0?1:.73),lag+.00048,path,pan);
             if(pipe!=0)Excite(pipe,.55*pump,lag,path*.91,pan);
         }
-        if(e.State==2&&!e.Limit&&!e.Cut&&!e.Over&&!e.RollSkip&&e.Pulse>-.9){
-            double amp=power*(1.18-rpm*.000053)*(e.T.Turbo==0?1:.86);
+        if(eventData.Lit){
+            double amp=power*(1.18-rpm*.000053)*(e.T.Turbo==0?1:.79+.14*e.Gate);
             // Late ignition leaves more energy at exhaust opening.
             double late=Tune.Clip((e.T.BestSpark(e.X,e.Map)-e.Spark)/35,0,1);
             amp*=1+.16*late-.14*e.Miss;
@@ -91,13 +97,14 @@ public partial class Motor {
             lastEngine=e;knocks=e.Knocks;pops=e.Pops;
             swell=e.Vent;storedBoost=e.Charge;
         }
-        int count=e.T.Spec.Count,cyl=e.Cylinder;
-        double phase=e.Phase,inc=e.Rpm*count/(120*Rate);
+        int count=e.T.Spec.Count,eventIndex=0;
+        double inc=e.Rpm*count/(120*Rate);
         e.Tick();
         if(e.Knocks>knocks)hit=.24;
-        if(e.Pops>pops)Pop(e.PopEnergy,pipe);
+        if(e.Pops>pops)Pop(e.PopEnergy,pipe,65+e.T.PipeDelta,e.Exhaust,e.BurstType);
+        tailpipe.Update(TailLength,65+e.T.PipeDelta,e.Exhaust,pipe,e.T.Turbo!=0);
         knocks=e.Knocks;pops=e.Pops;
-        double demand=Tune.Clip((e.Map-14)/84,0,1),lit=e.State==2&&!e.Limit&&!e.Cut&&!e.Over&&!e.RollSkip?1-e.Miss:0;
+        double demand=Tune.Clip((e.Map-14)/84,0,1),lit=e.State==2&&!e.Cut&&!e.Over&&!e.RollSkip?(1-e.Miss)*(1-e.CutFraction):0;
         double coastTarget=e.Decel*DecelLevel*(e.Cut?1:.76);
         double blower=(e.CellFan?.32:0)+(e.Fan?.34:0)+(e.Run!=null||e.Holding&&e.State==2?.48:0);
         storedBoost=Math.Max(storedBoost*.975,e.Charge);
@@ -114,8 +121,10 @@ public partial class Motor {
             volume+=(level-volume)*.003;
             coastGain+=(coastTarget-coastGain)*.0012;
             double speed=rpm/8000;
-            phase+=inc;rev+=inc;if(rev>=36)rev-=36;
-            if(phase>=1){phase--;cyl=(cyl+1)%count;Fire(e,pipe,cyl);}
+            rev+=inc;if(rev>=36)rev-=36;
+            rotation+=2*inc/count;if(rotation>=1)rotation-=1;
+            while(eventIndex<e.FiringCount&&e.Firings[eventIndex].Sample<=i/2)
+                Fire(e,pipe,e.Firings[eventIndex++]);
             double f=rev*Tau,n=Noise(),motion=Math.Min(1,rpm/270);
             double raw=ring[index],st=side[index];ring[index]=side[index]=0;
             dc+=(raw-dc)*175/Rate;low+=(raw-dc-low)*(7000+load*22000)/Rate;
@@ -131,7 +140,7 @@ public partial class Motor {
             hiss+=(n-hiss)*.27;air+=(hiss-air)*.08;chamber*=1-500/Rate;
             double induction=(Math.Sin(f-.8)+.41*Math.Sin(f*2+.7)+.26*Math.Sin(f*3.5))*(.03+.069*load)*active+
                 air*(open*.34+.03+chamber)*motion;
-            double crank=2*f/count;
+            double crank=Tau*rotation;
             // Resonant motor braking follows falling crank speed and fades
             // through idle. This path is independent of afterfire volume.
             coastAir+=.044*(hiss-coastAir);
@@ -153,7 +162,7 @@ public partial class Motor {
             intakeWave[waveIndex]=induction-.38*returned;
             waveIndex=(waveIndex+1)&255;
             induction-=returned*(.08+.23*open);
-            double source=exhaust*pipeGain*restriction,engine=induction*(2-pipeGain)+turbo+mech;
+            double source=tailpipe.Pass(exhaust)*pipeGain*restriction,engine=induction*(2-pipeGain)+turbo+mech;
 
             bay+=(engine-bay)*.48;tail+=(source-tail)*.21;
             double l,r;
@@ -173,5 +182,6 @@ public partial class Motor {
         }
     }
 }
+
 
 }

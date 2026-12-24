@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 
 namespace Powerband;
-public sealed class Dashboard : UIViewController {
+public sealed partial class Dashboard : UIViewController {
     readonly Audio audio=new();
     readonly UIColor surface=UIColor.FromRGB(28,31,37), ink=UIColor.FromRGB(232,235,240), dim=UIColor.FromRGB(156,166,181), accent=UIColor.FromRGB(87,217,180);
     readonly string[] maps={"VE %","Target lambda","Ignition °","Fuel trim %","Throttle %","IAT spark °","Boost psi","Wastegate %"};
@@ -143,7 +143,7 @@ public sealed class Dashboard : UIViewController {
         hardwareInfo=Label("",15);hardwareInfo.Lines=0;page.AddArrangedSubview(hardwareInfo);
         page.AddArrangedSubview(Button("Reset engine (retain tune)",()=>{Tune t;lock(audio.Gate)t=audio.Engine.T.Copy();Replace(t);}));
         page.AddArrangedSubview(Label("Fuel & airflow",19,true));
-        TuneSlider(page,"Fitted injectors",150,2000,t=>t.Injector,(t,v)=>t.FittedFlow=v," cc/min");
+        TuneSlider(page,"Fitted injectors",150,4000,t=>t.Injector,(t,v)=>t.FittedFlow=v," cc/min");
         TuneSlider(page,"Fuel pump",0,600,t=>t.PumpLph,(t,v)=>t.PumpLph=v," L/h");
         TuneSlider(page,"Runner offset",-160,200,t=>t.RunnerDelta,(t,v)=>t.RunnerDelta=v," mm");
         TuneSlider(page,"Throttle offset",-30,30,t=>t.ThrottleDelta,(t,v)=>t.ThrottleDelta=v," mm");
@@ -162,14 +162,30 @@ public sealed class Dashboard : UIViewController {
     }
     void BuildSetup(){
         var page=SettingsPage(3);
+        var help=Label("Xbox   A start/stop • X pull • B abort • RT throttle • LT anti-lag\nLB/RB stations • Y ECU/dyno • D-pad select • left stick map • right stick edit",13);help.Lines=0;page.AddArrangedSubview(help);
         var mods=Row();dfco=Button("DFCO",()=>Change(e=>e.T.DFCO=!e.T.DFCO));als=Button("ALS",()=>Change(e=>e.T.Drive.Enabled=!e.T.Drive.Enabled));guard=Button("Knock guard",()=>Change(e=>e.T.Guard=!e.T.Guard));mods.AddArrangedSubview(dfco);mods.AddArrangedSubview(als);mods.AddArrangedSubview(guard);page.AddArrangedSubview(mods);
         page.AddArrangedSubview(Label("ECU setup",19,true));
         TuneSlider(page,"Idle speed",650,1600,t=>t.Idle,(t,v)=>t.Idle=v," rpm");
         TuneSlider(page,"Rev limit",4000,8200,t=>t.Limit,(t,v)=>t.Limit=v," rpm");
-        TuneSlider(page,"Injector calibration",150,2000,t=>t.Flow,(t,v)=>t.Flow=v," cc/min");
+        TuneSlider(page,"Injector calibration",150,4000,t=>t.Flow,(t,v)=>t.Flow=v," cc/min");
         TuneSlider(page,"Fuel octane",87,100,t=>t.Octane,(t,v)=>t.Octane=v,"");
         TuneSlider(page,"Boost limit",5,18,t=>t.BoostLimit,(t,v)=>t.BoostLimit=v," psi");
         TuneSlider(page,"Intercooler",0,95,t=>t.Intercooler,(t,v)=>t.Intercooler=v,"%");
+        var fan=Button("Toggle dyno fan",()=>Change(e=>e.CellFan=!e.CellFan));page.AddArrangedSubview(fan);
+        TuneSlider(page,"Ambient air",-10f,50f,t=>t.Ambient,(t,v)=>t.AmbientDelta=v-24," °C");
+        TuneSlider(page,"Core mass",2f,22f,t=>t.CoreKg,(t,v)=>t.MassDelta=v-6," kg");
+        TuneSlider(page,"Duct airflow",20f,180f,t=>t.FaceFlow,(t,v)=>t.DuctDelta=v-100,"%");
+        TuneSlider(page,"Soft limit band",0f,900f,t=>t.Drive.SoftBand,(t,v)=>t.Drive.SoftBand=v," rpm");
+        TuneSlider(page,"Limiter retard",0f,40f,t=>t.Drive.LimitRetard,(t,v)=>t.Drive.LimitRetard=v,"°");
+        TuneSlider(page,"Resume drop",40f,600f,t=>t.Drive.ResumeDrop,(t,v)=>t.Drive.DropDelta=v-155," rpm");
+        TuneSlider(page,"Lift retard",0f,60f,t=>t.Drive.LiftDegrees,(t,v)=>t.Drive.LiftDegrees=v,"°");
+        TuneSlider(page,"Lift fuel",0f,30f,t=>t.Drive.LiftFuel,(t,v)=>t.Drive.LiftFuel=v,"%");
+        TuneSlider(page,"Lift duration",150f,3500f,t=>t.Drive.LiftDuration,(t,v)=>t.Drive.DurationDelta=v-950," ms");
+        TuneSlider(page,"Battery voltage",10f,15f,t=>14+t.VoltageDelta,(t,v)=>t.VoltageDelta=v-14," V");
+        TuneSlider(page,"Dead time",0.3f,2f,t=>t.Dead,(t,v)=>t.Dead=v," ms");
+        TuneSlider(page,"Voltage compensation",0f,150f,t=>t.Drive.DeadComp,(t,v)=>t.Drive.DeadComp=v,"%");
+        TuneSlider(page,"DFCO delay",0f,2000f,t=>t.Drive.DelayMs,(t,v)=>t.Drive.DelayMs=v," ms");
+        TuneSlider(page,"Minimum pedal for ALS",40f,100f,t=>t.Drive.MinPedal,(t,v)=>t.Drive.MinPedal=v,"%");
         var roll=Button("Hold for rolling anti-lag",()=>{});roll.TouchDown+=(_,_)=>Change(e=>e.RollKey=true);
         roll.TouchUpInside+=(_,_)=>Change(e=>{e.RollKey=false;e.ReleaseRoll();});roll.TouchUpOutside+=(_,_)=>Change(e=>{e.RollKey=false;e.ReleaseRoll();});roll.TouchCancel+=(_,_)=>Change(e=>{e.RollKey=false;e.ReleaseRoll();});page.AddArrangedSubview(roll);
         TuneSlider(page,"ALS minimum RPM",2000,5500,t=>t.Drive.MinSpeed,(t,v)=>t.Drive.MinSpeed=v," rpm");
@@ -193,7 +209,7 @@ public sealed class Dashboard : UIViewController {
     }
     void BuildLogger(){
         var page=FixedPage(5);var tools=Row();
-        logChannel=Button("Engine",()=>Choose("Logger channels",new[]{"Engine","Fuel / lambda","Boost","Ignition / knock","Temperatures"},i=>{logMode=i;UpdateLogger();}));tools.AddArrangedSubview(logChannel);
+        logChannel=Button("Engine",()=>Choose("Logger channels",new[]{"Engine","Fuel / lambda","Boost","Ignition / knock","Temperatures","Charge air","Cooling","Cut / lift"},i=>{logMode=i;UpdateLogger();}));tools.AddArrangedSubview(logChannel);
         logFreeze=Button("Freeze",()=>{frozen=!frozen;if(frozen)frozenFrames=history.ToArray();UpdateLogger();});tools.AddArrangedSubview(logFreeze);
         tools.AddArrangedSubview(Button("Clear",()=>{history.Clear();frozen=false;frozenFrames=null;UpdateLogger();}));page.AddArrangedSubview(tools);
         logBody=Stack(UILayoutConstraintAxis.Vertical,5);page.AddArrangedSubview(logBody);
@@ -235,16 +251,16 @@ public sealed class Dashboard : UIViewController {
     void UpdateLogger(){
         if(logPlot==null)return;
         var data=frozen?frozenFrames??Array.Empty<double[]>():history.ToArray();
-        var names=new[]{"RPM / MAP / throttle","AFR / target / injector duty","Boost / target / WG duty","Spark / correction / knock","Coolant / oil / charge"};
-        int[][] channels={new[]{1,2,3},new[]{4,5,11},new[]{20,21,22},new[]{7,8,17},new[]{15,35,24}};
-        double[][] scales={new[]{8200.0,220,100},new[]{25.0,25,100},new[]{20.0,20,100},new[]{60.0,15,30},new[]{130.0,150,120}};
-        loggerTitle.Text=names[logMode];logChannel.SetTitle(new[]{"Engine","Fuel","Boost","Ignition","Temperatures"}[logMode],UIControlState.Normal);logFreeze.SetTitle(frozen?"Resume":"Freeze",UIControlState.Normal);
+        var names=new[]{"RPM / MAP / throttle","AFR / target / injector duty","Boost / target / WG duty","Spark / correction / knock","Coolant / oil / charge","Ambient / compressor / outlet °C","Core °C / heat kW / pressure loss","Cut % / lift retard ° / dead time ms"};
+        int[][] channels={new[]{1,2,3},new[]{4,5,11},new[]{20,21,22},new[]{7,8,17},new[]{15,35,24},new[]{38,39,41},new[]{40,42,37},new[]{43,44,45}};
+        double[][] scales={new[]{8200.0,220,100},new[]{25.0,25,100},new[]{20.0,20,100},new[]{60.0,15,30},new[]{130.0,150,120},new[]{60.0,250,150},new[]{160.0,120,30},new[]{100.0,60,3}};
+        loggerTitle.Text=names[logMode];logChannel.SetTitle(new[]{"Engine","Fuel","Boost","Ignition","Temperatures","Charge air","Cooling","Cut / lift"}[logMode],UIControlState.Normal);logFreeze.SetTitle(frozen?"Resume":"Freeze",UIControlState.Normal);
         if(data.Length>0){var d=data[^1];logSummary.Text=$"{d[1]:0} RPM   •   {d[9]:0} hp\n{d[6]:0.00} λ   •   {d[20]:0.0} psi\n{d[7]:0.0}° spark   •   {d[17]:0} knock\n{data.Length/10.0:0.0} s buffer";}
         else logSummary.Text="Waiting for samples";
         logPlot.SetLog(data,channels[logMode],scales[logMode]);
     }
-    public void Resume(){ if(foreground)return;foreground=true;clock.Restart();last=accumulator=lastAdvance=0;audio.Start();lastAudioBlocks=audio.Blocks; }
-    public void Suspend(){foreground=false;Change(e=>{e.Abort();e.ReleaseRoll();e.RollKey=false;});if(pedal!=null)pedal.Value=0;audio.Stop();}
+    public void Resume(){ if(foreground)return;foreground=true;padTimer=NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromSeconds(1.0/60),_=>ReadPad());clock.Restart();last=accumulator=lastAdvance=0;audio.Start();lastAudioBlocks=audio.Blocks; }
+    public void Suspend(){foreground=false;padTimer?.Invalidate();padTimer=null;DropPad();Change(e=>{e.Abort();e.ReleaseRoll();e.RollKey=false;});if(pedal!=null)pedal.Value=0;audio.Stop();}
     UIStackView Stack(UILayoutConstraintAxis axis,nfloat spacing)=>new(){Axis=axis,Spacing=spacing,Alignment=UIStackViewAlignment.Fill};
     UIStackView Row(){var v=Stack(UILayoutConstraintAxis.Horizontal,6);v.Distribution=UIStackViewDistribution.FillEqually;return v;}
     UILabel Label(string text,nfloat size,bool bold=false)=>new(){Text=text,TextColor=ink,Font=bold?UIFont.BoldSystemFontOfSize(size):UIFont.SystemFontOfSize(size),Lines=1,AdjustsFontSizeToFitWidth=true,MinimumScaleFactor=.65f};
@@ -270,7 +286,7 @@ public sealed class Dashboard : UIViewController {
         }
         activeCol=activeRow=-1;Paint();
     }
-    string Format(double d)=>d.ToString(map==1?"0.00":"0.0",CultureInfo.InvariantCulture);
+    string Format(double d)=>d.ToString(map==1?"0.000":"0.0",CultureInfo.InvariantCulture);
     void Paint(){if(grid==null)return;double[] values,rows;lock(audio.Gate){values=(double[])audio.Engine.T.Table.Clone();rows=audio.Engine.T.Rows(map);}mapButton.SetTitle(maps[map],UIControlState.Normal);
         for(int i=0;i<17;i++)for(int j=0;j<10;j++){var b=cells[i,j];var v=values[map*170+j*17+i];b.SetTitle(Format(v),UIControlState.Normal);b.BackgroundColor=i==col&&j==row?UIColor.FromRGB(34,100,91):i==activeCol&&j==activeRow?UIColor.FromRGB(90,67,28):surface;}
         selected.Text=$"{Tune.R[col]:0} RPM  •  {rows[row]:0} {(map==5?"°C":map>=4?"%":"kPa")}  •  {Format(values[map*170+row*17+col])}";
@@ -297,7 +313,7 @@ public sealed class Dashboard : UIViewController {
         engineButton.SetTitle(e.T.Spec.Label,UIControlState.Normal);kitButton.SetTitle(e.T.Kit,UIControlState.Normal);
         start.SetTitle(e.State==0?"Start engine":"Stop engine",UIControlState.Normal);
         holdButton.SetTitle(e.Holding?"Cell hold: ON":"Cell hold: OFF",UIControlState.Normal);
-        throttleLabel.Text=$"Throttle {e.Pedal*100:0}%";holdLabel.Text=$"Hold RPM {e.Hold:0}";loadLabel.Text=$"Hold load {e.Pressure:0} kPa";
+        throttleLabel.Text=$"{(pad!=null?"RT":"Throttle")} {e.Pedal*100:0}%";holdLabel.Text=$"Hold RPM {e.Hold:0}";loadLabel.Text=$"Hold load {e.Pressure:0} kPa";
         dfco.SetTitle(e.T.DFCO?"DFCO ON":"DFCO OFF",UIControlState.Normal);als.SetTitle(e.T.Drive.Enabled?"ALS ON":"ALS OFF",UIControlState.Normal);guard.SetTitle(e.T.Guard?"Guard ON":"Guard OFF",UIControlState.Normal);
         result.Text=e.Run!=null?(e.Run.Staging?"Staging dyno pull…":"Pull in progress…"):completed!=null?$"{completed.HP:0.0} hp  /  {completed.TQ:0.0} lb-ft\n{completed.Knocks} knock events · {(completed.Clean?"Clean pull":"Review pull")}":string.IsNullOrEmpty(e.Message)?"No completed pull":e.Message;
         if(completed!=previous){previous=completed;if(completed!=null){runs.Add(completed);if(runs.Count>10){runs.RemoveAt(0);comparison--;}}}
