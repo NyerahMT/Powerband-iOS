@@ -27,7 +27,7 @@ partial class Garage {
                     Snapshot();
                     var updated=engine.T.Copy();
                     updated.FuelCut=a.Live.FuelCut;updated.Limit=a.Live.Limit;updated.DFCO=a.Live.DFCO;updated.Drive=a.Live.Drive.Copy();Change(updated);
-                    Notice("Drive settings and mix applied. Ctrl Z undoes ECU edits.");
+                    Notice("Drive settings and mix applied. Use Undo for ECU edits.");
                 }
             }
         }
@@ -157,7 +157,7 @@ partial class Garage {
         Btn("Match level",754,69,118,39,()=>s.MatchLevel=!s.MatchLevel,s.MatchLevel?3:0);
         Fader("Master",s.Volume,1,W-500,77,222,v=>s.Volume=v);
         Btn(s.Muted?"Unmute":"Mute",W-252,69,92,39,()=>s.Muted=!s.Muted,s.Muted?4:0);
-        Btn("Close    Esc",W-144,69,126,39,()=>ExitStudio(false,false),2);
+        Btn("Close",W-144,69,126,39,()=>ExitStudio(false,false),2);
         Card(16,124,W-32,132);
         Options(Programs,s.Mode,36,142,669,StudioProgram);
         Btn(s.Paused?"Play":"Pause",716,142,83,34,()=>s.Paused=!s.Paused);
@@ -216,8 +216,8 @@ partial class Garage {
             else DrivePanel(a,sim,s.Mode==6,info,318,ww);
         }
         bool full=a.Edited&&session.NextSerial()>128;
-        TextAt(output!=null&&!output.Online?"Audio device offline":full?"Garage full":a.Edited?"New build   /   C"+session.NextSerial().ToString("00")+"   from   "+a.Source.Spec.Name:"Preview   /   "+a.Source.Spec.Label,24,844,16,White,1);
-        TextAt("A / B   Compare       1–8   Mode       Space   Pause       R   Replay       Esc   Discard",24,874,14,Muted);
+        TextAt(!audio.Online?"Audio device offline":full?"Garage full":a.Edited?"New build   /   C"+session.NextSerial().ToString("00")+"   from   "+a.Source.Spec.Name:"Preview   /   "+a.Source.Spec.Label,24,844,16,White,1);
+        TextAt("A / B   Compare takes      •      Close to discard preview changes",24,874,14,Muted);
         Btn("Reset side",W-601,834,128,45,()=>a.Load(engine.T,session.Sound));
         Btn("Apply sound only",W-461,834,193,45,()=>ExitStudio(true,false),3);
         Btn(a.Edited?"Save build + install":a.DriveEdited?"Install ECU + mix":"Install setup + mix",W-256,834,240,45,()=>ExitStudio(true,true),1,!full);

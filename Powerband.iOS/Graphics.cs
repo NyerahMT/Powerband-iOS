@@ -9,7 +9,7 @@ sealed class Pen(Color color,float width):IDisposable{
 sealed class ColorBlend{public Color[] Colors;public float[] Positions;}
 sealed class LinearGradientBrush(RectangleF area,Color start,Color end,float angle):IDisposable{
     public ColorBlend InterpolationColors=new(){Colors=new[]{start,end},Positions=new[]{0f,1f}};
-    public bool Vertical=angle!=0;
+    public bool Vertical=angle!=0&&area.Height>0;
     public void Dispose(){}
 }
 sealed class Graphics(CGContext c){

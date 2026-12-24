@@ -28,7 +28,7 @@ partial class Garage {
         Btn("−",273,733,38,34,()=>Edit("fine",-1));
         TextAt(map==1?"0.001":"0.1",339,750,13,Teal,3,1);
         Btn("+",367,733,38,34,()=>Edit("fine",1));
-        TextAt(padOnline?"Right stick  ↑ ↓":"Shift + wheel",339,783,13,Muted,0,1);
+        TextAt(padOnline?"Right stick  ↑ ↓":"Double-tap",339,783,13,Muted,0,1);
         Btn("Add offset",33,807,109,36,()=>Input("Add signed offset",value=>Edit("offset",value),-200,200));
         Btn("Blend 2D",151,807,110,36,()=>Edit("surface"),0,RightCell>LeftCell&&TopCell>BottomCell&&(RightCell-LeftCell>1||TopCell-BottomCell>1));
         Btn("Copy from "+otherName,270,807,135,36,()=>Edit("other"));

@@ -97,7 +97,7 @@ partial class Garage {
         var rows=active?points:u==null?new double[0][]:u.Points.ToArray();
         var pt=Chart(rows,new[]{9,10},new RectangleF(76,354,L-102,219),15,true,reference==null?null:reference.Points.ToArray());
         if(u==null||u.Staging){
-            TextAt(u==null?"Start the engine and press D for a baseline":"Staging at 1,900 rpm",L/2,459,21,White,1,1);return;
+            TextAt(u==null?"Start the engine and run a pull for a baseline":"Staging at 1,900 rpm",L/2,459,21,White,1,1);return;
         }
         string[] name={"Peak power","Peak torque","Knock events","Max retard","vs reference","Result"};
         string[] val={u.HP.ToString("F1")+" hp",u.TQ.ToString("F1")+" lb-ft",u.Knocks.ToString(),u.MaxKR.ToString("F1")+"°",reference==null?"—":(u.HP-reference.HP).ToString("+0.0;-0.0;0.0")+" hp",active?"Live":u.Tripped?"Boost cut":u.Clean?"Clean":"Review"};

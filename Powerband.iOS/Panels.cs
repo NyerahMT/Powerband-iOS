@@ -41,7 +41,7 @@ partial class Garage {
         if(panel=="input"){
             Box(x,y-8,500,48,Ink,5);
             TextAt(typed==""?numberHint:typed,x+14,y+16,19,typed==""?Muted:White,3);
-            Btn("Apply     Enter",x,y+65,500,43,ApplyNumber,1);return;
+            Btn("Apply",x,y+65,500,43,ApplyNumber,1);return;
         }
         if(panel=="hardware"){
             TextAt("Engine",x,y,15,White,1);
@@ -65,7 +65,7 @@ partial class Garage {
         }
         if(panel=="boost"){BoostPage(x,y);return;}
         if(panel=="audio"){
-            TextAt(output==null||output.Online?"48 kHz    /    Stereo    /    Windows PCM":"Audio device offline. Restart after connecting output.",x,y,14,output==null||output.Online?Teal:Gold);
+            TextAt(audio.Online?"48 kHz    /    Stereo    /    iOS AudioQueue":"Audio device offline. Restart after connecting output.",x,y,14,audio.Online?Teal:Gold);
             string[] names={"Street","Track","Open"},positions={"Dyno room","Tailpipe","Engine bay"};
             for(int i=0;i<3;i++){
                 int n=i;
@@ -121,19 +121,19 @@ partial class Garage {
             else TextAt("Select a turbo in Hardware to enable boost control.",x,y+561,14,Muted);return;
         }
         string[] help={
-            "I   Start or stop      W   Rev      Space   Lift      D   Pull or abort",
-            "P   Pause      R   Reset health and temperature      M   Mute",
-            "Drag to select. Shift + wheel or right stick for fine steps.",
-            "Double-click or Enter sets a value. Shift + arrows extends a range.",
-            "Ctrl C / V copies or pastes. Ctrl Z / Y undoes or redoes edits.",
+            "LB start / stop     RT throttle     X pull     B abort / lift",
+            "Left stick moves cursor. A or RB selects and drags.",
+            "Drag over cells to select. Right stick makes fine edits.",
+            "Double-tap a cell or tap its value to type a number.",
+            "D-pad left ECU, right Dyno, up Systems, down Logger.",
             "Blend fills between end cells. A white corner marks an edit.",
             "More VE commands more fuel. Watch target and delayed AFR.",
             "Cell hold applies the brake. A weak engine may fall below target.",
             "Follow selects the nearest cell. The ring shows interpolation.",
-            "B switches tune banks. Dyno stores 20 runs and their tunes.",
-            "Dashed lines show your reference. Freeze the logger and hover.",
-            "ECU setup   DFCO and rolling anti-lag. Free rev   Hold L + W.",
-            "H   Hardware      S   Audio studio",
+            "Y switches tune banks. Dyno stores 20 runs and their tunes.",
+            "Dashed lines show your reference. Freeze and drag to inspect.",
+            "ECU setup   DFCO and rolling anti-lag. Free rev   Hold LT + RT.",
+            "Pinch to zoom. Drag with two fingers to pan.",
             "Boost and WGDC use pedal position. IAT ° adds spark correction.",
             "Use VE error after warm steady holds. Red marks indicate knock.",
             "Hit your power target with no knock, boost cuts, or lean events",

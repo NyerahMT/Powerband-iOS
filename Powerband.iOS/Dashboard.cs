@@ -21,15 +21,40 @@ public sealed class Dashboard:UIViewController {
 }
 sealed class WorkSurface: UIView{
     readonly Garage garage;
-    public WorkSurface(Garage g){garage=g;Opaque=true;BackgroundColor=UIColor.Black;ContentMode=UIViewContentMode.Redraw;}
+    nfloat zoom=1,dx,dy;
+    void ClampView(){
+        dx=NMathClamp(dx,Bounds.Width*(1-zoom),0);
+        dy=NMathClamp(dy,Bounds.Height*(1-zoom),0);
+        SetNeedsDisplay();
+    }
+    static nfloat NMathClamp(nfloat v,nfloat lo,nfloat hi)=>v<lo?lo:v>hi?hi:v;
+    public WorkSurface(Garage g){
+        garage=g;Opaque=true;BackgroundColor=UIColor.Black;ContentMode=UIViewContentMode.Redraw;
+        AddGestureRecognizer(new UIPinchGestureRecognizer(p=>{
+            if(p.State!=UIGestureRecognizerState.Changed)return;
+            var center=p.LocationInView(this);
+            var next=NMathClamp(zoom*p.Scale,1,3);
+            dx=center.X-(center.X-dx)*next/zoom;dy=center.Y-(center.Y-dy)*next/zoom;
+            zoom=next;p.Scale=1;ClampView();
+        }));
+        AddGestureRecognizer(new UIPanGestureRecognizer(p=>{
+            if(p.State!=UIGestureRecognizerState.Changed)return;
+            var delta=p.TranslationInView(this);p.SetTranslation(CGPoint.Empty,this);
+            dx+=delta.X;dy+=delta.Y;ClampView();
+        }){MinimumNumberOfTouches=2});
+    }
     public override void Draw(CGRect rect){
-        if(Bounds.Width>0&&Bounds.Height>0)garage.Paint(new Graphics(UIGraphics.GetCurrentContext()),(int)Bounds.Width,(int)Bounds.Height);
+        if(Bounds.Width<=0||Bounds.Height<=0)return;
+        var ctx=UIGraphics.GetCurrentContext();ctx.SaveState();
+        ctx.TranslateCTM(dx,dy);ctx.ScaleCTM(zoom,zoom);
+        garage.Paint(new Graphics(ctx),(int)Bounds.Width,(int)Bounds.Height);
+        ctx.RestoreState();
     }
     public override void TouchesBegan(NSSet touches,UIEvent e){
-        if(touches.AnyObject is UITouch t){var p=t.LocationInView(this);garage.Touch((float)p.X,(float)p.Y,true,t.TapCount>=2);SetNeedsDisplay();}
+        if(touches.AnyObject is UITouch t){var p=t.LocationInView(this);garage.Touch((float)((p.X-dx)/zoom),(float)((p.Y-dy)/zoom),true,t.TapCount>=2);SetNeedsDisplay();}
     }
     public override void TouchesMoved(NSSet touches,UIEvent e){
-        if(touches.AnyObject is UITouch t){var p=t.LocationInView(this);garage.Touch((float)p.X,(float)p.Y,false,false);SetNeedsDisplay();}
+        if(touches.AnyObject is UITouch t){var p=t.LocationInView(this);garage.Touch((float)((p.X-dx)/zoom),(float)((p.Y-dy)/zoom),false,false);SetNeedsDisplay();}
     }
     public override void TouchesEnded(NSSet touches,UIEvent e)=>garage.EndTouch();
     public override void TouchesCancelled(NSSet touches,UIEvent e)=>garage.EndTouch();

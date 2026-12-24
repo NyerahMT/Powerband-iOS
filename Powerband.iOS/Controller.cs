@@ -37,7 +37,7 @@ partial class Garage {
         if(device==null){ReleasePad();waitPadRelease=true;return;}
         var v=device.ExtendedGamepad;var d=v.DPad;
         PadState p=new(){Buttons=(ushort)((d.Up.Value>.5?1:0)|(d.Down.Value>.5?2:0)|(d.Left.Value>.5?4:0)|(d.Right.Value>.5?8:0)|
-            (v.ButtonMenu.Value>.5?16:0)|(v.LeftShoulder.Value>.5?256:0)|(v.RightShoulder.Value>.5?512:0)|
+            (v.ButtonMenu?.Value>.5?16:0)|(v.LeftShoulder.Value>.5?256:0)|(v.RightShoulder.Value>.5?512:0)|
             (v.ButtonA.Value>.5?4096:0)|(v.ButtonB.Value>.5?8192:0)|(v.ButtonX.Value>.5?16384:0)|(v.ButtonY.Value>.5?32768:0)),
             LT=(byte)(v.LeftTrigger.Value*255),RT=(byte)(v.RightTrigger.Value*255),
             LX=(short)(v.LeftThumbstick.XAxis.Value*32767),LY=(short)(v.LeftThumbstick.YAxis.Value*32767),RY=(short)(v.RightThumbstick.YAxis.Value*32767)};
@@ -75,7 +75,7 @@ partial class Garage {
                 engine.Pedal=(p.RT-8)/247.0;padThrottle=true;
             }else if(padThrottle){engine.Pedal=0;padThrottle=false;}
         }else{if(padThrottle){engine.Pedal=0;padThrottle=false;}if(padRoll){engine.ReleaseRoll();padRoll=false;}}
-        if(W>0&&sx>0&&sy>0){
+        if(!touching&&W>0&&sx>0&&sy>0){
             cursorX=(float)Tune.Clip(cursorX+Axis(p.LX)*14,0,W-1);
             cursorY=(float)Tune.Clip(cursorY-Axis(p.LY)*14,0,899);
             if(Math.Abs(Axis(p.LX))+Math.Abs(Axis(p.LY))>0||padClick||Press(p,0x0200)||Press(p,0x1000)){
@@ -88,7 +88,7 @@ partial class Garage {
         lastPad=p.Buttons;
     }
     void DrawPadCursor(){
-        if(!padOnline&&panel!="input")return;
+        if((!padOnline||touching)&&panel!="input")return;
         if(panel=="input"){
             Card(W-326,270,304,350);
             for(int i=0;i<12;i++){

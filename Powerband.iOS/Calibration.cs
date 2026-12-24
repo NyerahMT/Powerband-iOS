@@ -167,7 +167,7 @@ partial class Garage {
         TextAt(q.Ect.ToString("F0")+" °C",x,471,22,White,2);TextAt(q.Iat.ToString("F0")+" °C",x+117,471,22,White,2);
         TextAt((100-q.Damage).ToString("0.#")+"%",x+229,471,22,q.Damage>.1?Gold:Teal,2);
         Line(R,493,R+328,493,LineColor);
-        Btn(q.State==0?"Start engine     [ I ]":"Stop engine     [ I ]",x,508,296,44,Ignite,q.State==0?1:4);
+        Btn(q.State==0?"Start engine     [ LB ]":"Stop engine     [ LB ]",x,508,296,44,Ignite,q.State==0?1:4);
         Btn("Free rev",x,567,145,35,()=>{Lift();engine.Holding=false;},q.Holding?2:0,!run);
         Btn("Cell hold",x+151,567,145,35,()=>{Lift();engine.Holding=true;},q.Holding?0:2,!run);
         if(q.Holding){
@@ -177,10 +177,11 @@ partial class Garage {
         }else if(run){
             TextAt(q.Run.Staging?"Staging at 1,900 rpm":"Wide-open sweep",x,636,16,White,1);
             Box(x,661,296,6,LineColor);Box(x,661,(float)(296*Tune.Clip((q.Rpm-1900)/(q.T.Limit-1900),0,1)),6,Red);
-            TextAt("Press D to abort",x,692,14,Muted);
+            TextAt("B to abort",x,692,14,Muted);
         }else{
             Slider("Throttle",(q.Pedal*100).ToString("F0")+"%",x,630,296,q.Pedal,v=>engine.Pedal=v);
-            TextAt(q.T.Turbo>0&&q.T.Drive.Enabled?"L + W   Roll ALS     Space   Lift":"W   Rev      Space   Lift",x,687,14,Muted);
+            Btn("Lift",x,671,91,32,Lift);
+            if(q.T.Turbo>0&&q.T.Drive.Enabled)Btn(q.RollKey?"Release ALS":"Arm ALS",x+99,671,115,32,()=>{if(engine.RollKey)engine.ReleaseRoll();else engine.RollKey=true;},q.RollKey?3:0);
             Btn("Blip",x+223,671,73,32,delegate{engine.Pedal=1;blip=engine.Time+.19;});
         }
         int goal=q.T.Goal;
@@ -188,7 +189,7 @@ partial class Garage {
         TextAt((session.Best==0?"—":session.Best.ToString("F1"))+" / "+goal+" hp",x+296,742,14,Teal,3,2);
         Box(x,762,296,4,LineColor);Box(x,762,(float)Math.Min(296,session.Best*296/goal),4,Teal);
         TextAt(session.Best>=goal?"Complete. Beat your best clean pull.":"Make "+goal+" hp with no knock or damage.",x,784,13,Muted);
-        Btn(run?"Abort pull     [ D ]":"Run pull     [ D ]",x,803,296,44,Sweep,run?4:1,q.State==2);
+        Btn(run?"Abort pull     [ X ]":"Run pull     [ X ]",x,803,296,44,Sweep,run?4:1,q.State==2);
     }
 }
 }

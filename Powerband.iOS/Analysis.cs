@@ -49,7 +49,7 @@ partial class Garage {
         }
         if(updated==0){Notice("Need 10 weighted samples. Hold a warm, knock-free cell with fuel headroom.");return;}
         Snapshot();Change(t);showErrors=false;map=0;
-        Notice("Updated "+updated+" VE cell(s). Ctrl Z to undo.");
+        Notice("Updated "+updated+" VE cell(s). Tap Undo to revert.");
     }
     void Configure(){
         if(!Editable())return;
@@ -62,7 +62,7 @@ partial class Garage {
             engine=new Engine(session.Banks[session.Bank]);stock=engine.T.Baseline();
             samples.Clear();frozen=null;ClearCells();motor=new Motor();paused=false;map=0;tab=0;
             follow=showErrors=showKnock=false;ax=bx=10;ay=by=turbo==0?8:5;
-            Dirty();Notice(engine.T.Spec.Name+"  /  "+engine.T.Kit+" installed. Press I to start.");
+            Dirty();Notice(engine.T.Spec.Name+"  /  "+engine.T.Kit+" installed. Tap Start engine.");
         }
         panel="";
     }

@@ -107,7 +107,8 @@ partial class Garage {
     void Header(){
         Box(0,0,W,60,Surface);Line(0,59,W,59,LineColor);
         TextAt("POWERBAND",16,15,19,White,1);
-        TextAt("0.5  /  ENGINEERING",16,40,10,Muted,1);
+        TextAt("0.5  /  QUICK GUIDE",16,40,10,Muted,1);
+        if(studio==null)Hit(0,0,180,59,()=>{panel="help";slide=null;});
         string[] names={"Calibration","Dyno","Logger","ECU setup","DFCO","Anti-lag","Engine","Camshaft","Audio","Hardware","Library","Boost","Systems"};
         float start=186,wide=(W-start-12)/names.Length;
         int active=studio!=null?(workspace==12?8:workspace):panel=="setup"?3:panel=="dfco"?4:panel=="rolling"?5:panel=="hardware"?9:panel=="files"?10:panel=="boost"?11:tab;
@@ -137,9 +138,9 @@ partial class Garage {
         }
     }
     void Footer(){
-        string status=paused?"Paused":q.Over?"Overboost cut":q.Knock?"Knock detected":q.Rolling?"ALS  "+q.RollSpeed.ToString("F0")+" rpm    "+q.RollTime.ToString("F1")+" s":q.Cut?"DFCO    /    Injectors off":q.Inhibited?q.RollStop+"    /    Release L":q.Holding&&q.State==2&&q.Rpm<q.Hold-120?"Below target speed":q.Message!=""?q.Message:q.State==0?"Ready to start":"ECU live";
+        string status=paused?"Paused":q.Over?"Overboost cut":q.Knock?"Knock detected":q.Rolling?"ALS  "+q.RollSpeed.ToString("F0")+" rpm    "+q.RollTime.ToString("F1")+" s":q.Cut?"DFCO    /    Injectors off":q.Inhibited?q.RollStop+"    /    Release LT":q.Holding&&q.State==2&&q.Rpm<q.Hold-120?"Below target speed":q.Message!=""?q.Message:q.State==0?"Ready to start":"ECU live";
         Circle(23,882,4,q.State==0?Muted:Teal);TextAt(status,36,882,13,q.State==0?Muted:Teal);
-        string s=q.State==0?"I   Start      W   Rev      D   Pull      P   Pause      F1   Guide":
+        string s=q.State==0?"LB   Start      RT   Rev      X   Pull      B   Lift      Tap POWERBAND for help":
             string.Format("Target  {0:F2} AFR      STFT  {1:F1}%      Pulse  {2:F2} ms      Duty  {3:F1}%      Air  {4:F1} g/s",q.Target*14.7,q.Trim,q.Pw,q.Duty,q.Air);
         if(q.State!=0&&q.T.Turbo>0)s=string.Format("Boost  {0:F1} / {1:F1} psi      WGDC  {2:F0}%      Shaft  {3:F0}k      Injector  {4:F1}%      EGT  {5:F0} °C",q.Boost,q.Aim,q.WG,q.Spool,q.Duty,q.Exhaust);
         TextAt(s,273,882,13,Muted);

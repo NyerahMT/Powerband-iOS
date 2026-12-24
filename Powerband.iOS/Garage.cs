@@ -22,7 +22,7 @@ partial class Garage {
 
     readonly Stack<Tune> undo=new Stack<Tune>(),redo=new Stack<Tune>();
     Tune stock=new Tune();
-    bool checking,paused,wHeld,dragGrid,follow,dirty,quitting,skipLoad;
+    bool checking,paused,dragGrid,follow,dirty,skipLoad;
     int step,tab,map,bankRun,compare=-1,channelSet,span=15;
     int ax=10,ay=8,bx=10,by=8;
     double blip;
@@ -91,7 +91,7 @@ partial class Garage {
         int found=session.Runs.FindIndex(p=>p.Number==session.Reference&&session.Reference>0);
         return found>=0?found:fallback;
     }
-    void Lift(){engine.ReleaseRoll();wHeld=false;blip=0;engine.Pedal=0;}
+    void Lift(){engine.ReleaseRoll();blip=0;engine.Pedal=0;}
     void Ignite(){
         paused=false;Lift();
         if(engine.State==0){if(engine.Damage>=100)Notice("Reset the engine first");else engine.Start();}
